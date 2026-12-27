@@ -13,6 +13,11 @@ The shared shell is profile-neutral, but every enabled profile keeps its own
 server-owned vocabulary and authorization. A profile changes branding and
 available vocabulary; it never grants professional or organization authority.
 
+## Use cases and external integrations
+
+- [Use-case catalog](USE_CASES.md)
+- [Provider status and sandbox enrollment](docs/EXTERNAL_INTEGRATIONS.md)
+
 ## Intended public scope
 
 - manage authorized clients, assigned work, scheduling and secure

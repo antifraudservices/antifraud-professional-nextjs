@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Add private commercial document filing, scoped accounting access and
+  exact original verification.
+- Create and reopen addressed invoice issuance requests for the enrolled
+  supplier. Review exact originals and confirm approval with the enrolled
+  organization wallet.
+- Support separate recipient acceptance, agreement signatures and selected
+  education booklet export.
+
 - Add the full neutral Professional workspace with Home, Clients, Work,
   Scheduling, Catalog, Communications and Trust while preserving the existing
   addressed issuer-inbox journey.

@@ -1,0 +1,30 @@
+import {isAbsolute} from 'node:path'
+import {createInvoiceIntakeRoute} from '../../../../server/invoice-intake'
+
+export const runtime = 'nodejs'
+
+async function documentIntake(request: Request): Promise<Response> {
+  const portalOrigin = process.env.ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN
+  const gatewayEndpoint = process.env.ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN
+  const modulePath = process.env.ANTIFRAUD_DOCUMENT_SESSION_MODULE
+  const unavailable = () => Response.json({error: 'Invoice intake is unavailable on this portal.'}, {
+    status: 503, headers: {'cache-control': 'no-store'},
+  })
+  if (!portalOrigin || !gatewayEndpoint || !modulePath || !isAbsolute(modulePath) || !modulePath.endsWith('.cjs')) return unavailable()
+  try {
+    // This deployment module is outside the Next bundle and must resolve in the Node runtime.
+    const requireFromServer = process.getBuiltinModule('node:module')?.createRequire(modulePath)
+    const module = requireFromServer?.(modulePath) as {resolveDocumentSession?: Parameters<typeof createInvoiceIntakeRoute>[0]['resolveSession']}
+    if (typeof module?.resolveDocumentSession !== 'function') return unavailable()
+    const handler = createInvoiceIntakeRoute({
+      portalOrigin, gatewayEndpoint, resolveSession: module.resolveDocumentSession,
+      allowLoopbackTest: process.env.NODE_ENV !== 'production' && process.env.ANTIFRAUD_DOCUMENT_LOOPBACK_TEST === 'true',
+    })
+    return await handler(request)
+  } catch {
+    return unavailable()
+  }
+}
+
+export const GET = documentIntake
+export const POST = documentIntake
