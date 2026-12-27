@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Link completed agreements to the authorized offline download from My agreements.
+
 - Add private commercial document filing, scoped accounting access and
   exact original verification.
 - Create and reopen addressed invoice issuance requests for the enrolled

@@ -99,7 +99,8 @@ export function AgreementApprovalWorkspace() {
 
   return <AgreementApprovalPanel version={version} onVersionChange={value => {setVersion(value); reset()}}
     inbox={{...inbox, onReload: () => void listAgreements(), onMore: () => void listAgreements(inbox?.nextCursor),
-      onOpen: selected => void loadReview(selected)}}
+      onOpen: selected => void loadReview(selected),
+      offlineHref: selected => endpoint + '?offline=1&version=' + encodeURIComponent(selected)}}
     onReview={() => void loadReview()} onApprove={() => void approve()} onConfirmed={setConfirmed}
     confirmed={confirmed} busy={busy} {...(review ? {review} : {})} {...(receipt ? {receipt} : {})} {...(error ? {error} : {})} />
 }
