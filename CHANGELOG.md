@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Show safe storage limit and file safety feedback from shared invoice upload handling.
+
 - Open, authorize and withdraw future invoice access from the saved invoice accounting panel.
 
 - Link completed agreements to the authorized offline download from My agreements.

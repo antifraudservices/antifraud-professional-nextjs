@@ -1,5 +1,4 @@
-import {randomUUID} from 'node:crypto'
-import {AntifraudGatewayClient, prepareConfidentialArtifactUpload} from 'antifraud-sdk-node-ts'
+import {invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, uploadInvoiceOriginal} from 'antifraud-sdk-node-ts'
 
 type DocumentConnection = Readonly<{reference: string; label: string}>
 type DocumentSession = Readonly<{gatewayAccessToken: string; documentProviders?: readonly DocumentConnection[]; documentRecipients?: readonly DocumentConnection[]}>
@@ -13,8 +12,6 @@ type InvoiceIntakeConfiguration = Readonly<{
 }>
 
 const maxBytes = 700 * 1024
-const invoiceClassification = 'https://schema.org/Invoice'
-const artifactReference = /^z[1-9A-HJ-NP-Za-km-z]{60,79}$/u
 const cursorReference = /^[A-Za-z0-9_-]{1,100}$/u
 const offlineMediaType = 'application/vnd.antifraud.offline-invoice+json'
 const maximumOfflinePackage = 45 * 1024 * 1024
@@ -81,31 +78,10 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
       return reply({error: 'Choose a PDF or XML invoice.'}, 415)
     }
 
-    const client = new AntifraudGatewayClient({
-      baseUrl: endpoint.origin,
-      bearerCredential: async () => accessToken,
-      fetch: upstream,
+    const result = await uploadInvoiceOriginal({bytes, mediaType, extension: format.extension}, {
+      baseUrl: endpoint.origin, bearerCredential: async () => accessToken, fetch: upstream,
     })
-    const version = randomUUID()
-    const record = prepareConfidentialArtifactUpload({
-      bytes, mediaType, fileName: 'invoice.' + format.extension, attachmentId: 'urn:uuid:' + randomUUID(),
-      manifest: {id: 'urn:uuid:' + randomUUID(), name: 'Invoice original', additionalType: invoiceClassification, version},
-      document: {id: 'urn:uuid:' + randomUUID(), name: 'Invoice file', additionalType: invoiceClassification, version},
-    })
-    const expectedId = record.document.documents[0].attachment.contentId
-    try {
-      const storedReceipt = await client.storeConfidentialArtifact(record)
-      if (storedReceipt.artifact.artifactId !== expectedId || storedReceipt.artifact.byteCount !== bytes.byteLength) {
-        throw new Error('Upload receipt mismatch.')
-      }
-      const registered = 'indexEntry' in storedReceipt ? indexEntry(storedReceipt.indexEntry) : undefined
-      if (!registered || registered.artifactId !== expectedId) throw new Error('Invoice was not registered in the index.')
-      const stored = await client.readConfidentialArtifact(expectedId)
-      if (!Buffer.from(stored.bytes).equals(bytes)) throw new Error('Original mismatch.')
-      return reply({artifactId: expectedId, fileSize: stored.bytes.byteLength}, 201)
-    } catch {
-      return reply({error: 'The Gateway did not confirm the original.'}, 502)
-    }
+    return reply(result.body, result.status)
   }
 }
 
@@ -240,16 +216,6 @@ async function unavailableSharing(response: Response): Promise<Response> {
   await response.body?.cancel().catch(() => undefined)
   const status = [400, 401, 403, 404, 409].includes(response.status) ? response.status : 502
   return reply({error: 'Invoice sharing is unavailable.'}, status)
-}
-
-function indexEntry(value: unknown) {
-  if (!value || typeof value !== 'object') return undefined
-  const {artifactId, classification, origin, mediaType, indexedAt} = value as Record<string, unknown>
-  if (typeof artifactId !== 'string' || !artifactReference.test(artifactId) || classification !== invoiceClassification
-    || (origin !== 'uploaded' && origin !== 'linked')
-    || (mediaType !== 'application/pdf' && mediaType !== 'application/xml' && mediaType !== 'text/xml')
-    || typeof indexedAt !== 'string' || !Number.isFinite(Date.parse(indexedAt))) return undefined
-  return {artifactId, classification, origin, mediaType, indexedAt}
 }
 
 async function readInvoiceProof(url: URL, endpoint: URL, token: string, upstream: typeof fetch): Promise<Response> {

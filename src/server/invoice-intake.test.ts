@@ -59,6 +59,18 @@ describe('authorized invoice intake', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
+  it('reports an upload limit without returning provider details or attempting a download', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({error: 'private provider message'}, {
+      status: 409, headers: {'x-antifraud-upload-reason': 'quota-limit'},
+    }))
+    const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway,
+      resolveSession: async () => responseStatus(), fetch})
+    const response = await route(upload())
+    expect(response.status).toBe(409)
+    expect(await response.json()).toEqual({error: 'Your document storage limit has been reached.'})
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
   it('does not report success when readback differs and never exposes upstream internals', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (_input, init) => {
       if (init?.method === 'GET') return new Response(Buffer.from('%PDF-9.0\n%%EOF\n'))
