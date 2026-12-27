@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Open, authorize and withdraw future invoice access from the saved invoice accounting panel.
+
 - Link completed agreements to the authorized offline download from My agreements.
 
 - Add private commercial document filing, scoped accounting access and

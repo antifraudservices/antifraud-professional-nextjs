@@ -1,6 +1,7 @@
 'use client'
 
 import {useCallback, useEffect, useId, useState, type FormEvent} from 'react'
+import {FutureInvoiceAccess} from './FutureInvoiceAccess'
 
 type Recipient = Readonly<{reference: string; label: string}>
 type Disclosure = Readonly<{id: string; expiresAt: number; recipientLabel: string}>
@@ -107,6 +108,7 @@ export function InvoiceAccessPanel({artifactId}: {artifactId: string}) {
       </li>)}
     </ul> : null}
     {cursor ? <button type="button" disabled={busy} onClick={() => void loadEntries(undefined, cursor)}>Load more access grants</button> : null}
+    <FutureInvoiceAccess key={artifactId} artifactId={artifactId} />
     <p role="status">{message}</p>
     {loadError ? <p role="alert">{loadError}</p> : null}
   </section>
