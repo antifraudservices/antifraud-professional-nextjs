@@ -3,7 +3,7 @@
 import {useState} from 'react'
 import {AgreementApprovalPanel, type AgreementApprovalProgress, type AgreementInvitationItem, type AgreementReviewSummary} from 'antifraud-portal-components-react'
 
-type InboxPage = Readonly<{entries: readonly AgreementInvitationItem[]; nextCursor?: string}>
+type InboxPage = Readonly<{entries: readonly AgreementInvitationItem[]; nextCursor?: string; canPublishInvitations?: true}>
 type Review = AgreementReviewSummary & Readonly<{reviewBinding: string}>
 const endpoint = '/api/documents/agreements'
 
@@ -13,12 +13,14 @@ export function AgreementApprovalWorkspace() {
   const [confirmed, setConfirmed] = useState(false)
   const [inbox, setInbox] = useState<InboxPage>()
   const [receipt, setReceipt] = useState<AgreementApprovalProgress>()
+  const [publishedVersion, setPublishedVersion] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
 
   function reset() {
     setReview(undefined)
     setReceipt(undefined)
+    setPublishedVersion(undefined)
     setConfirmed(false)
     setError(undefined)
   }
@@ -66,6 +68,29 @@ export function AgreementApprovalWorkspace() {
     }
   }
 
+  async function publishInvitations(manifestVersion: string) {
+    if (busy || !inbox?.canPublishInvitations) return
+    setBusy(true)
+    setError(undefined)
+    setPublishedVersion(undefined)
+    try {
+      const response = await fetch(endpoint + '?action=publish-invitations', {
+        method: 'POST', cache: 'no-store', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({manifestVersion}),
+      })
+      if (!response.ok) throw new Error('Agreement invitations were not published.')
+      const receipt = await response.json()
+      if (receipt.manifestVersion !== manifestVersion || receipt.status !== 'published') {
+        throw new Error('Unexpected agreement publication receipt.')
+      }
+      setPublishedVersion(manifestVersion)
+    } catch {
+      setError('Signing invitations could not be published for this version.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function approve() {
     if (!review?.walletAvailable || !confirmed || busy || receipt) return
     setError(undefined)
@@ -97,12 +122,18 @@ export function AgreementApprovalWorkspace() {
     }
   }
 
+  const panelInbox = {
+    ...inbox, onReload: () => void listAgreements(), onMore: () => void listAgreements(inbox?.nextCursor),
+    onOpen: (selected: string) => void loadReview(selected),
+    offlineHref: (selected: string, format?: 'proof-annex') => endpoint + '?' + new URLSearchParams({
+      offline: '1', version: selected, ...(format ? {format} : {}),
+    }),
+    onPublish: (selected: string) => void publishInvitations(selected),
+    ...(publishedVersion ? {publishedVersion} : {}),
+  }
+
   return <AgreementApprovalPanel version={version} onVersionChange={value => {setVersion(value); reset()}}
-    inbox={{...inbox, onReload: () => void listAgreements(), onMore: () => void listAgreements(inbox?.nextCursor),
-      onOpen: selected => void loadReview(selected),
-      offlineHref: (selected, format?: 'proof-annex') => endpoint + '?' + new URLSearchParams({
-        offline: '1', version: selected, ...(format ? {format} : {}),
-      })}}
+    inbox={panelInbox}
     onReview={() => void loadReview()} onApprove={() => void approve()} onConfirmed={setConfirmed}
     confirmed={confirmed} busy={busy} {...(review ? {review} : {})} {...(receipt ? {receipt} : {})} {...(error ? {error} : {})} />
 }

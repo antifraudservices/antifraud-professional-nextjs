@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Allow an authorized filing owner to send invitations for an approved agreement version.
+
 - Link the protected printable agreement annex from an eligible completed agreement.
 
 - Download the printable signature annex from the saved invoice proof panel.
