@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Link the protected printable agreement annex from an eligible completed agreement.
+
 - Download the printable signature annex from the saved invoice proof panel.
 
 - Show safe storage limit and file safety feedback from shared invoice upload handling.
