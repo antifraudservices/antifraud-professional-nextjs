@@ -11,7 +11,6 @@ type InvoiceIntakeConfiguration = Readonly<{
   fetch?: typeof fetch
 }>
 
-const maxBytes = 700 * 1024
 const cursorReference = /^[A-Za-z0-9_-]{1,100}$/u
 const offlineMediaType = 'application/vnd.antifraud.offline-invoice+json'
 const maximumOfflinePackage = 45 * 1024 * 1024
@@ -19,8 +18,8 @@ const invoiceAPI = '/v1/document-index/invoices'
 const disclosureReference = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
 const providerReferenceShape = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u
 const media = new Map([
-  ['application/pdf', {extension: 'pdf', startsWith: '%PDF-'}],
-  ['application/xml', {extension: 'xml', startsWith: '<'}],
+  ['application/pdf', {extension: 'pdf', startsWith: '%PDF-', maxBytes: 2 * 1024 * 1024}],
+  ['application/xml', {extension: 'xml', startsWith: '<', maxBytes: 700 * 1024}],
 ])
 
 function reply(body: object, status: number): Response {
@@ -71,8 +70,8 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
     }
     const format = media.get(mediaType)
     if (!format) return reply({error: 'Choose a PDF or XML invoice.'}, 415)
-    if (Number(request.headers.get('content-length')) > maxBytes) return reply({error: 'The invoice is too large.'}, 413)
-    const bytes = await readBoundedBody(request)
+    if (Number(request.headers.get('content-length')) > format.maxBytes) return reply({error: 'The invoice is too large.'}, 413)
+    const bytes = await readBoundedBody(request, format.maxBytes)
     if (!bytes) return reply({error: 'The invoice is too large.'}, 413)
     if (!bytes.subarray(0, 96).toString('utf8').trimStart().startsWith(format.startsWith)) {
       return reply({error: 'Choose a PDF or XML invoice.'}, 415)
@@ -337,7 +336,7 @@ async function readInvoiceIndex(url: URL, endpoint: URL, token: string, request:
   }
 }
 
-async function readBoundedBody(request: Request, limit = maxBytes): Promise<Buffer | undefined> {
+async function readBoundedBody(request: Request, limit: number): Promise<Buffer | undefined> {
   const reader = request.body?.getReader()
   if (!reader) return Buffer.alloc(0)
   const chunks: Uint8Array[] = []

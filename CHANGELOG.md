@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Accept invoice PDF uploads up to 2 MiB and retain the 700 KiB XML limit.
+
 - Download the private printable signature annex for selected education credentials.
 
 - Allow an authorized filing owner to send invitations for an approved agreement version.

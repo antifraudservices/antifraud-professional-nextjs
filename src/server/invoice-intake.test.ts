@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Flow contract: An offline download streams only the exact package authorized by the Gateway.  the same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success.
+// Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success.
 import {createHash} from 'node:crypto'
 import {describe, expect, it, vi} from 'vitest'
 import {createInvoiceIntakeRoute} from './invoice-intake'
@@ -53,9 +53,28 @@ describe('authorized invoice intake', () => {
       [upload({origin: 'https://wrong.example.invalid'}), 403],
       [upload({cookie: '', authorization: 'Bearer browser-token'}), 401],
       [upload({'content-type': 'application/json'}, '{"organizationReference":"browser-controlled"}'), 400],
-      [upload({'content-length': '800000'}), 413],
+      [upload({'content-length': '2097153'}), 413],
       [upload({'content-type': 'application/pdf'}, 'plain text'), 415],
     ] as const) expect((await route(request)).status).toBe(code)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('accepts a two-MiB PDF and rejects oversized PDF streams and XML before Gateway admission', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.json({}, {
+      status: 409, headers: {'x-antifraud-upload-reason': 'quota-limit'},
+    }))
+    const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway,
+      resolveSession: async () => responseStatus(), fetch})
+    const large = new Uint8Array(2 * 1024 * 1024)
+    large.set(bytes)
+    expect((await route(upload({}, large))).status).toBe(409)
+    expect(fetch).toHaveBeenCalledTimes(1)
+    fetch.mockClear()
+    const oversized = new Uint8Array(large.length + 1)
+    oversized.set(large)
+    expect((await route(upload({}, oversized))).status).toBe(413)
+    const xml = '<Invoice>' + ' '.repeat(700 * 1024) + '</Invoice>'
+    expect((await route(upload({'content-type': 'application/xml'}, xml))).status).toBe(413)
     expect(fetch).not.toHaveBeenCalled()
   })
 
