@@ -255,11 +255,14 @@ async function readInvoiceProof(url: URL, endpoint: URL, token: string, upstream
 
 async function downloadOfflineInvoice(url: URL, endpoint: URL, token: string, upstream: typeof fetch): Promise<Response> {
   const artifactId = url.searchParams.get('offlineFor')
-  if (!artifactId || !artifactReference.test(artifactId) || [...url.searchParams].length !== 1) {
+  const printable = url.searchParams.get('format') === 'proof-annex'
+  if (!artifactId || !artifactReference.test(artifactId) || [...url.searchParams].length !== (printable ? 2 : 1)) {
     return reply({error: 'Invalid offline invoice request.'}, 400)
   }
   try {
-    const response = await upstream(new URL(`${invoiceAPI}/${artifactId}/offline-package`, endpoint), {
+    const target = new URL(`${invoiceAPI}/${artifactId}/offline-package`, endpoint)
+    if (printable) target.searchParams.set('format', 'proof-annex')
+    const response = await upstream(target, {
       headers: {authorization: `Bearer ${token}`},
     })
     if (!response.ok) {
@@ -268,7 +271,8 @@ async function downloadOfflineInvoice(url: URL, endpoint: URL, token: string, up
       return reply({error: 'The offline invoice package is unavailable.'}, status)
     }
     const size = Number(response.headers.get('content-length'))
-    if (response.headers.get('content-type') !== offlineMediaType || !response.body
+    const mediaType = printable ? 'application/pdf' : offlineMediaType
+    if (response.headers.get('content-type') !== mediaType || !response.body
       || !Number.isSafeInteger(size) || size <= 0 || size > maximumOfflinePackage) {
       await response.body?.cancel()
       throw new Error('Invalid offline invoice download.')
@@ -284,8 +288,9 @@ async function downloadOfflineInvoice(url: URL, endpoint: URL, token: string, up
         if (sent !== size) throw new Error('Invalid offline invoice download size.')
       },
     }))
-    return new Response(bounded, {headers: {'content-type': offlineMediaType,
-      'content-disposition': 'attachment; filename="invoice-offline.json"', 'content-length': String(size),
+    const filename = printable ? 'invoice-signature-annex.pdf' : 'invoice-offline.json'
+    return new Response(bounded, {headers: {'content-type': mediaType,
+      'content-disposition': 'attachment; filename="' + filename + '"', 'content-length': String(size),
       'cache-control': 'no-store', 'x-content-type-options': 'nosniff'}})
   } catch {
     return reply({error: 'The offline invoice package is unavailable.'}, 502)

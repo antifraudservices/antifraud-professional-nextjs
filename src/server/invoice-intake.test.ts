@@ -240,4 +240,28 @@ describe('authorized invoice intake', () => {
     expect((await get('offlineFor=' + artifactId)).status).toBe(403)
   })
 
+  it('streams the printable annex from the same authenticated offline export', async () => {
+    const artifactId = 'zKYrhPPujAvZQUuttP6nRTMWZEfcWhgPSbZ1cw5K9t1SyDskzcM4B5qB9t1SyDskzcM4B'
+    const pdf = '%PDF-annex'
+    const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      expect(String(input)).toBe(gateway + '/v1/document-index/invoices/' + artifactId + '/offline-package?format=proof-annex')
+      expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + session)
+      return new Response(pdf, {headers: {'content-type': 'application/pdf', 'content-length': String(pdf.length)}})
+    })
+    const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch,
+      resolveSession: async () => responseStatus()})
+    const get = (query: string) => route(new Request(portal + '/api/documents/intake?' + query, {
+      headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'},
+    }))
+    const query = 'offlineFor=' + artifactId + '&format=proof-annex'
+    expect((await get(query + '&format=proof-annex')).status).toBe(400)
+    expect((await get('offlineFor=' + artifactId + '&format=foreign')).status).toBe(400)
+    expect(fetch).not.toHaveBeenCalled()
+    const response = await get(query)
+    expect(response.status).toBe(200)
+    expect(response.headers.get('content-disposition')).toBe('attachment; filename="invoice-signature-annex.pdf"')
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.text()).toBe(pdf)
+  })
+
 })

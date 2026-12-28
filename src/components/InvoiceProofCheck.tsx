@@ -47,8 +47,12 @@ export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
       {result.acceptedFulfillmentOriginals
         ? <p role="status">Recipient acceptance verified for {result.acceptedFulfillmentOriginals} fulfillment record{result.acceptedFulfillmentOriginals === 1 ? '' : 's'}.</p>
         : <p>Fulfillment documents can require separate acceptance signatures.</p>}
-      {result.offlineExportAvailable && <a href={'/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId)}
-        download="invoice-offline.json">Download offline package</a>}
+      {result.offlineExportAvailable && <ul>
+        <li><a href={'/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId)}
+          download="invoice-offline.json">Download offline package</a></li>
+        <li><a href={'/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId) + '&format=proof-annex'}
+          download="invoice-signature-annex.pdf">Download printable signature annex</a></li>
+      </ul>}
     </section> : result ? <p role="status">{statuses[result.status]}</p> : null}
   </>
 }
