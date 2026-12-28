@@ -1,5 +1,5 @@
+// Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success. Printable annex downloads preserve the supported paper choice and reject invalid combinations.
 // @vitest-environment node
-// Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success.
 import {createHash} from 'node:crypto'
 import {describe, expect, it, vi} from 'vitest'
 import {createInvoiceIntakeRoute} from './invoice-intake'
@@ -262,8 +262,9 @@ describe('authorized invoice intake', () => {
   it('streams the printable annex from the same authenticated offline export', async () => {
     const artifactId = 'zKYrhPPujAvZQUuttP6nRTMWZEfcWhgPSbZ1cw5K9t1SyDskzcM4B5qB9t1SyDskzcM4B'
     const pdf = '%PDF-annex'
+    let targetQuery = '?format=proof-annex'
     const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
-      expect(String(input)).toBe(gateway + '/v1/document-index/invoices/' + artifactId + '/offline-package?format=proof-annex')
+      expect(String(input)).toBe(gateway + '/v1/document-index/invoices/' + artifactId + '/offline-package' + targetQuery)
       expect(new Headers(init?.headers).get('authorization')).toBe('Bearer ' + session)
       return new Response(pdf, {headers: {'content-type': 'application/pdf', 'content-length': String(pdf.length)}})
     })
@@ -275,12 +276,19 @@ describe('authorized invoice intake', () => {
     const query = 'offlineFor=' + artifactId + '&format=proof-annex'
     expect((await get(query + '&format=proof-annex')).status).toBe(400)
     expect((await get('offlineFor=' + artifactId + '&format=foreign')).status).toBe(400)
+    expect((await get(query + '&paper=letter&paper=a4')).status).toBe(400)
+    expect((await get(query + '&paper=a3')).status).toBe(400)
+    expect((await get('offlineFor=' + artifactId + '&paper=letter')).status).toBe(400)
     expect(fetch).not.toHaveBeenCalled()
     const response = await get(query)
     expect(response.status).toBe(200)
     expect(response.headers.get('content-disposition')).toBe('attachment; filename="invoice-signature-annex.pdf"')
     expect(response.headers.get('cache-control')).toBe('no-store')
     expect(await response.text()).toBe(pdf)
+    targetQuery = '?format=proof-annex&paper=letter'
+    const letter = await get(query + '&paper=letter')
+    expect(letter.status).toBe(200)
+    expect(await letter.text()).toBe(pdf)
   })
 
 })

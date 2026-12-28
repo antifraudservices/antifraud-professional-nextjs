@@ -1,4 +1,4 @@
-import {invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, uploadInvoiceOriginal} from 'antifraud-sdk-node-ts'
+import {invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, readProofDownloadQuery, uploadInvoiceOriginal} from 'antifraud-sdk-node-ts'
 
 type DocumentConnection = Readonly<{reference: string; label: string}>
 type DocumentSession = Readonly<{gatewayAccessToken: string; documentProviders?: readonly DocumentConnection[]; documentRecipients?: readonly DocumentConnection[]}>
@@ -254,13 +254,15 @@ async function readInvoiceProof(url: URL, endpoint: URL, token: string, upstream
 
 async function downloadOfflineInvoice(url: URL, endpoint: URL, token: string, upstream: typeof fetch): Promise<Response> {
   const artifactId = url.searchParams.get('offlineFor')
-  const printable = url.searchParams.get('format') === 'proof-annex'
-  if (!artifactId || !artifactReference.test(artifactId) || [...url.searchParams].length !== (printable ? 2 : 1)) {
+  const options = readProofDownloadQuery(url.searchParams, ['offlineFor'])
+  if (!artifactId || !artifactReference.test(artifactId) || !options) {
     return reply({error: 'Invalid offline invoice request.'}, 400)
   }
   try {
     const target = new URL(`${invoiceAPI}/${artifactId}/offline-package`, endpoint)
-    if (printable) target.searchParams.set('format', 'proof-annex')
+    const {format: printable, paper} = options
+    if (printable) target.searchParams.set('format', printable)
+    if (paper) target.searchParams.set('paper', paper)
     const response = await upstream(target, {
       headers: {authorization: `Bearer ${token}`},
     })

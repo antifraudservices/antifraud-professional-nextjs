@@ -36,12 +36,13 @@ export function EducationBookletWorkspace() {
     }
   }
 
-  async function download(printable = false) {
+  async function download(printable = false, paper?: 'letter') {
     if (busy || !selected.length) return
     setNotice(undefined)
     setBusy(true)
     try {
-      const response = await fetch(endpoint + (printable ? '?format=proof-annex' : ''), {method: 'POST', cache: 'no-store',
+      const query = printable ? '?' + new URLSearchParams({format: 'proof-annex', ...(paper ? {paper} : {})}) : ''
+      const response = await fetch(endpoint + query, {method: 'POST', cache: 'no-store',
         headers: {'content-type': 'application/json'}, body: JSON.stringify({credentialVersions: selected})})
       const mediaType = printable ? 'application/pdf' : 'application/vnd.antifraud.education-booklet+json'
       if (!response.ok || response.headers.get('content-type') !== mediaType) {
@@ -69,5 +70,6 @@ export function EducationBookletWorkspace() {
     onToggle={(version, chosen) => setSelected(previous => chosen
       ? [...new Set([...previous, version])].slice(0, 16)
       : previous.filter(item => item !== version))}
-    onDownload={() => void download()} onDownloadAnnex={() => void download(true)} />
+    onDownload={() => void download()} onDownloadAnnex={() => void download(true)}
+    onDownloadLetterAnnex={() => void download(true, 'letter')} />
 }

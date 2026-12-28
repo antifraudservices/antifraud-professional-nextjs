@@ -4,6 +4,7 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Offer A4 and US Letter downloads for printable invoice, agreement and education signature annexes.
 - Accept invoice PDF uploads up to 2 MiB and retain the 700 KiB XML limit.
 
 - Download the private printable signature annex for selected education credentials.

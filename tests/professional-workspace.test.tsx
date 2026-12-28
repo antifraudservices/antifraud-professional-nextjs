@@ -1,4 +1,4 @@
-// Flow contract: Education booklet export submits only the credentials selected in the current session.  an education professional opens only the authenticated issuer inbox, submits an exact addressed decision through the BFF and sees authoritative Gateway state after the BFF reload; the browser never supplies tenant or ledger authority.
+// Flow contract: Education booklet export submits only the credentials selected in the current session.  an education professional opens only the authenticated issuer inbox, submits an exact addressed decision through the BFF and sees authoritative Gateway state after the BFF reload; the browser never supplies tenant or ledger authority. Education annex requests preserve the selected paper size and exact credentials.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -195,6 +195,7 @@ describe('Professional workspace', () => {
       ]}))
       .mockResolvedValueOnce(new Response(null, {status: 403}))
       .mockResolvedValueOnce(new Response(null, {status: 403}))
+      .mockResolvedValueOnce(new Response(null, {status: 403}))
     vi.stubGlobal('fetch', send)
     render(<ProfessionalWorkspace environment={{active: "demo", testNetworkEnabled: false, productionEnabled: false}} profile={profile}/>)
     fireEvent.click(screen.getByRole('button', {name: 'Documents'}))
@@ -209,11 +210,13 @@ describe('Professional workspace', () => {
     expect(send).toHaveBeenLastCalledWith(endpoint, expect.objectContaining({
       method: 'POST', body: JSON.stringify({credentialVersions: [first]}),
     }))
-    fireEvent.click(screen.getByRole('button', {name: 'Download printable signature annex (PDF)'}))
-    expect(await screen.findByText('The printable annex could not be downloaded.')).toBeVisible()
-    expect(send).toHaveBeenLastCalledWith(endpoint + '?format=proof-annex', expect.objectContaining({
-      method: 'POST', body: JSON.stringify({credentialVersions: [first]}),
-    }))
+    for (const [paperLabel, query] of [['A4', '?format=proof-annex'], ['US Letter', '?format=proof-annex&paper=letter']]) {
+      fireEvent.click(screen.getByRole('button', {name: 'Download printable signature annex (' + paperLabel + ' PDF)'}))
+      expect(await screen.findByText('The printable annex could not be downloaded.')).toBeVisible()
+      expect(send).toHaveBeenLastCalledWith(endpoint + query, expect.objectContaining({
+        method: 'POST', body: JSON.stringify({credentialVersions: [first]}),
+      }))
+    }
   })
 
 })

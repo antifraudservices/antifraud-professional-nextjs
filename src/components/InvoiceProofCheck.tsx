@@ -34,6 +34,9 @@ export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
     }
   }
 
+  const offlineHref = '/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId)
+  const annexHref = offlineHref + '&format=proof-annex'
+
   return <>
     <button type="button" disabled={busy} onClick={() => void checkProof()}>Check issuer proof</button>
     {busy ? <p role="status">Checking the issuer signature and originals…</p> : null}
@@ -48,10 +51,10 @@ export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
         ? <p role="status">Recipient acceptance verified for {result.acceptedFulfillmentOriginals} fulfillment record{result.acceptedFulfillmentOriginals === 1 ? '' : 's'}.</p>
         : <p>Fulfillment documents can require separate acceptance signatures.</p>}
       {result.offlineExportAvailable && <ul>
-        <li><a href={'/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId)}
+        <li><a href={offlineHref}
           download="invoice-offline.json">Download offline package</a></li>
-        <li><a href={'/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId) + '&format=proof-annex'}
-          download="invoice-signature-annex.pdf">Download printable signature annex</a></li>
+        <li><a href={annexHref} download="invoice-signature-annex.pdf">Download printable signature annex (A4 PDF)</a></li>
+        <li><a href={annexHref + '&paper=letter'} download="invoice-signature-annex.pdf">Download printable signature annex (US Letter PDF)</a></li>
       </ul>}
     </section> : result ? <p role="status">{statuses[result.status]}</p> : null}
   </>

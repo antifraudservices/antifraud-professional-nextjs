@@ -125,8 +125,8 @@ export function AgreementApprovalWorkspace() {
   const panelInbox = {
     ...inbox, onReload: () => void listAgreements(), onMore: () => void listAgreements(inbox?.nextCursor),
     onOpen: (selected: string) => void loadReview(selected),
-    offlineHref: (selected: string, format?: 'proof-annex') => endpoint + '?' + new URLSearchParams({
-      offline: '1', version: selected, ...(format ? {format} : {}),
+    offlineHref: (selected: string, format?: 'proof-annex', paper?: 'letter') => endpoint + '?' + new URLSearchParams({
+      offline: '1', version: selected, ...(format ? {format} : {}), ...(paper ? {paper} : {}),
     }),
     onPublish: (selected: string) => void publishInvitations(selected),
     ...(publishedVersion ? {publishedVersion} : {}),
