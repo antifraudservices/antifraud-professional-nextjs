@@ -194,6 +194,7 @@ describe('Professional workspace', () => {
         {credentialVersion: second, qualificationReference: 'qualification:degree', type: 'degree', label: 'Farm operations certificate'},
       ]}))
       .mockResolvedValueOnce(new Response(null, {status: 403}))
+      .mockResolvedValueOnce(new Response(null, {status: 403}))
     vi.stubGlobal('fetch', send)
     render(<ProfessionalWorkspace environment={{active: "demo", testNetworkEnabled: false, productionEnabled: false}} profile={profile}/>)
     fireEvent.click(screen.getByRole('button', {name: 'Documents'}))
@@ -206,6 +207,11 @@ describe('Professional workspace', () => {
     fireEvent.click(download)
     expect(await screen.findByText('The selected credentials could not be downloaded.')).toBeVisible()
     expect(send).toHaveBeenLastCalledWith(endpoint, expect.objectContaining({
+      method: 'POST', body: JSON.stringify({credentialVersions: [first]}),
+    }))
+    fireEvent.click(screen.getByRole('button', {name: 'Download printable signature annex (PDF)'}))
+    expect(await screen.findByText('The printable annex could not be downloaded.')).toBeVisible()
+    expect(send).toHaveBeenLastCalledWith(endpoint + '?format=proof-annex', expect.objectContaining({
       method: 'POST', body: JSON.stringify({credentialVersions: [first]}),
     }))
   })

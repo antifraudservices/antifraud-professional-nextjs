@@ -36,27 +36,28 @@ export function EducationBookletWorkspace() {
     }
   }
 
-  async function download() {
+  async function download(printable = false) {
     if (busy || !selected.length) return
     setNotice(undefined)
     setBusy(true)
     try {
-      const response = await fetch(endpoint, {method: 'POST', cache: 'no-store',
+      const response = await fetch(endpoint + (printable ? '?format=proof-annex' : ''), {method: 'POST', cache: 'no-store',
         headers: {'content-type': 'application/json'}, body: JSON.stringify({credentialVersions: selected})})
-      if (!response.ok || response.headers.get('content-type') !== 'application/vnd.antifraud.education-booklet+json') {
+      const mediaType = printable ? 'application/pdf' : 'application/vnd.antifraud.education-booklet+json'
+      if (!response.ok || response.headers.get('content-type') !== mediaType) {
         throw new Error('Education booklet unavailable.')
       }
       const address = URL.createObjectURL(await response.blob())
       const link = document.createElement('a')
       link.href = address
-      link.download = 'education-booklet.json'
+      link.download = printable ? 'education-booklet-annex.pdf' : 'education-booklet.json'
       document.body.append(link)
       link.click()
       link.remove()
       window.setTimeout(() => URL.revokeObjectURL(address), 1000)
-      setNotice({message: 'Booklet download started.'})
+      setNotice({message: printable ? 'Printable annex download started.' : 'Booklet download started.'})
     } catch {
-      setNotice({message: 'The selected credentials could not be downloaded.', error: true})
+      setNotice({message: printable ? 'The printable annex could not be downloaded.' : 'The selected credentials could not be downloaded.', error: true})
     } finally {
       setBusy(false)
     }
@@ -68,5 +69,5 @@ export function EducationBookletWorkspace() {
     onToggle={(version, chosen) => setSelected(previous => chosen
       ? [...new Set([...previous, version])].slice(0, 16)
       : previous.filter(item => item !== version))}
-    onDownload={() => void download()} />
+    onDownload={() => void download()} onDownloadAnnex={() => void download(true)} />
 }

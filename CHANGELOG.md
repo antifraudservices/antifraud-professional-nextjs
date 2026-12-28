@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Download the private printable signature annex for selected education credentials.
+
 - Allow an authorized filing owner to send invitations for an approved agreement version.
 
 - Link the protected printable agreement annex from an eligible completed agreement.
