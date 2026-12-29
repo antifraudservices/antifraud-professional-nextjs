@@ -81,6 +81,15 @@ ID shown after consent. Keep that company connection and its refresh
 token in private server custody. The developer sign-in identifies the
 app owner and company consent authorizes the app's data access.
 
+The Antifraud Professional development app completed Sandbox consent
+and token exchange. An authenticated call to the Sandbox
+[CompanyInfo endpoint](https://developer.intuit.com/docs/api/accounting/CompanyInfo)
+returned HTTP 200 and a QuickBooks company record. This confirms Sandbox
+accounting access. Reading an invoice and its PDF, mapping to the Sandbox
+catalog and posting an approved supplier bill each require separate proof.
+Use development credentials and keep the Canadian company's production
+connection separate.
+
 ### Accounting import and commercial roles
 
 An enrolled accounting connector reads the exact signed PDF, UBL and
