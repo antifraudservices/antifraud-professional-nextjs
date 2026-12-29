@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Load the saved invoice list and its next page through the registered SDK when server-side custody is configured.
+
 - Record live USD-only QuickBooks Sandbox catalog evidence and the CAD company prerequisite for the licence invoice.
 
 - Record the successful QuickBooks Sandbox token refresh, invoice read and PDF retrieval.

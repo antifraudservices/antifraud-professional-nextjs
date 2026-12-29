@@ -1,5 +1,5 @@
 // Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success. Printable annex downloads preserve the supported paper choice and reject invalid combinations. Checkout receipts bind the selected signed invoice version and must survive a portal session recheck.
-// A configured registered invoice read fails closed when session custody is unavailable.
+// Registered proof and index reads fail closed when session custody is unavailable.
 // @vitest-environment node
 import {createHash} from 'node:crypto'
 import {describe, expect, it, vi} from 'vitest'
@@ -374,10 +374,12 @@ it('never falls back to direct Gateway GET when the registered invoice custody i
     resolveSession: async () => responseStatus(), resolveInvoiceCommunication})
   const {buildSha3_384EvidenceContentIdFromDigest} = await import('antifraud-data-utils-ts')
   const artifactId = buildSha3_384EvidenceContentIdFromDigest(createHash('sha3-384').update(bytes).digest())
-  const response = await route(new Request(portal + '/api/documents/intake?verifyFor=' + artifactId, {
-    headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'},
-  }))
-  expect(response.status).toBe(404)
+  for (const query of ['?verifyFor=' + artifactId, '', '?cursor=next-page']) {
+    const response = await route(new Request(portal + '/api/documents/intake' + query, {
+      headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'},
+    }))
+    expect(response.status).toBe(404)
+  }
   expect(resolveInvoiceCommunication).toHaveBeenCalledWith('session=opaque', session)
   expect(fetch).not.toHaveBeenCalled()
 })

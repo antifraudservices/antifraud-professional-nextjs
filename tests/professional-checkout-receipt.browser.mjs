@@ -2,7 +2,7 @@
 // 1. Open the real Professional Documents workspace as the synthetic buyer and list invoices from its Gateway index.
 // 2. Verify the signed PDF and XML and download their exact originals and the payment receipt. The registered profile uses version-pinned downloads for both originals.
 // 3. Open a separate browser context for a foreign tenant, verify its index excludes the invoice and deny a copied download URL.
-// 4. Withdraw the buyer's portal session and deny the existing download URL without changing the persisted receipt.
+// 4. Withdraw the buyer's portal session and deny the index and existing download URL without changing the persisted receipt.
 // Authorization: the browser never receives a Gateway token or checkout receipt hash. The BFF resolves the request's current session.
 // Persistence: signed invoice proof and receipt data come from the configured Gateway and its protected store.
 import assert from 'node:assert/strict'
@@ -136,6 +136,7 @@ try {
   assert.deepEqual(await fetchReceipt(foreign, href), {status: 404, disposition: null})
   await writeFile(revocation, '', {mode: 0o600})
   assert.deepEqual(await fetchReceipt(buyer, href), {status: 401, disposition: null})
+  assert.deepEqual(await fetchReceipt(buyer, '/api/documents/intake'), {status: 401, disposition: null})
   console.log('PROFESSIONAL_CHECKOUT_RECEIPT_BROWSER_OK')
 } finally {
   if (browser) await browser.close()
