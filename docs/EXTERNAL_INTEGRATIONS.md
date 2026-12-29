@@ -40,7 +40,7 @@ portal journey remain open.
 
 | Provider | Test access and enrollment | First test |
 | --- | --- | --- |
-| QuickBooks Online | Sign in to [Intuit Developer](https://developer.intuit.com/), then use **My Hub → Sandboxes** to select or create the regional company. [Sandbox setup](https://static.developer.intuit.com/output_html/qbo/docs/develop/sandboxes/manage-your-sandboxes.html). | Read a source invoice and [its PDF](https://developer.intuit.com/app/developer/qbo/docs/api/accounting/most-commonly-used/invoice). In the other direction, prove an authorized connector can read GUDI and prepare a draft in the test company. |
+| QuickBooks Online | Sign in to [Intuit Developer](https://developer.intuit.com/), then use **My Hub → Sandboxes** to select or create the regional company. [Sandbox setup](https://static.developer.intuit.com/output_html/qbo/docs/develop/sandboxes/manage-your-sandboxes.html). | Read a source invoice and [its PDF](https://developer.intuit.com/app/developer/qbo/docs/api/accounting/most-commonly-used/invoice). In the other direction, prepare a proposed supplier bill from a verified GUDI invoice for accounting review before an explicitly approved Sandbox write. |
 | Xero | Sign in and activate the [demo company](https://developer.xero.com/documentation/development-accounts/), then register an app in [Xero My Apps](https://developer.xero.com/app/manage). Reauthorize after the demo company resets. | Read a newly shared GUDI invoice and reconcile it to the destination draft and original reference. |
 | Sage Business Cloud Accounting | [Create a developer app](https://developer.sage.com/accounting/docs/v1.0.0/guides/quick-start/create-an-app). Sage documents using a trial business instead of a dedicated development sandbox. Its [developer FAQ](https://developer.sage.com/accounting/docs/v1.0.0/guides/learning/key-concepts/faq?tab=a) reports that the developer trial path is unavailable for Canada. Use [Sage Canada](https://www.sage.com/en-ca/sage-business-cloud/accounting/) and [Sage developer support guidance](https://developer.sage.com/accounting/docs/v1.0.0/guides/support/support-expectations?tab=A) to confirm an API-enabled Canadian test business. Confirm the US product and API separately with the pilot customer. | Prove invoice and credit-note readback in the authorized test business. Verify its supported PDF access before promising file retrieval. |
 | Sage Intacct | Follow the [Intacct REST quick start](https://developer.sage.com/intacct/docs/1/sage-intacct-rest-api/get-started/quick-start?tab=RegisterType). A customer or partner arranges the Web Services license and a dedicated [non-production company](https://www.intacct.com/ia/docs/en_US/help_action/Administration/Company_environments/company-environments.htm). Register a non-production app. The [Intacct FAQ](https://developer.sage.com/intacct/docs/1/sage-intacct-rest-api/rest-api-faq?tab=RegisterType) links to Sales for organizations without access. | Prove the connection selects the intended company and entity and reconciles the authorized GUDI invoice to one draft bill. |
@@ -72,6 +72,53 @@ explicitly authorized sandbox company. Keep personal OAuth tokens server-side
 for the owner of the connection. The local read probe loads `.env.erp.local`
 explicitly and calls only the sandbox API. Keep credentials and signed
 requests out of issues, logs and documentation.
+
+### Accounting import and commercial roles
+
+An enrolled accounting connector reads the exact signed PDF, UBL and
+applicable payment receipt from the buyer's Antifraud index over registered
+encrypted Communications. ERPNext then receives the private attachments and
+the mapped purchase draft through its own API. For QuickBooks Online the
+same Antifraud reads can feed a proposed supplier bill. The QuickBooks
+connection uses its own OAuth authorization for one Sandbox company and
+explicit mappings for vendor, currency, payable account and items.
+
+QuickBooks uses a `Bill` for a purchase payable and an `Invoice` or
+appropriate sales transaction for a sale. Keep the proposed purchase in
+Antifraud for review until approval to post it. A recorded vendor payment
+is a separate accounting event. For a Sandbox write, reconcile the
+destination using a stable request ID and authoritative readback.
+QuickBooks documents PDF and XML uploads and links attachments to an
+existing transaction. The published attachment allowlist does not include
+JSON. Retain the exact JSON receipt in the protected index and use an
+authorized reference for it. [Intuit billing guide](https://developer.intuit.com/app/developer/qbo/docs/develop/basic-implementations/basic-billing-implementation) · [Intuit attachments](https://static.developer.intuit.com/output_html/qbo/docs/workflows/attach-images-and-notes.html)
+
+In a proposed reseller model the Canadian distributor is the seller to
+the customer. Its checkout, invoice, receipt and support terms identify
+the same seller. The distributor books the customer sale and the Stripe
+collection in its own accounting company. The supplier's invoice or
+licensed distribution agreement governs the separate wholesale payable
+or periodic settlement to Fundación UNID or the device partner. The
+distribution agreement assigns first-line support, escalation and, for
+devices, fulfillment, returns and warranty responsibilities. Confirm
+the resale rights and applicable tax treatment in each market before
+launching the model. [Stripe seller responsibilities](https://docs.stripe.com/connect/merchant-of-record) · [Canada Revenue Agency](https://www.canada.ca/en/revenue-agency/services/tax/businesses/topics/gst-hst-businesses/when-register-charge.html)
+
+The planned distribution scope covers Vet, Unified Health Chain (UHC) and
+SOS Chain licenses and authorized products and services. The Canadian
+company covers Canada and any additional markets explicitly assigned to
+it. The Spanish company covers the agreed markets in Europe, the Middle
+East and Africa, plus India. List the actual countries, product rights
+and support obligations in each agreement. India is in Southern Asia in
+the United Nations geographic classification. Commercial coverage does
+not determine the customer's verified legal jurisdiction or the identity
+channel used by a data space. [United Nations M49 geography](https://unstats.un.org/unsd/methodology/m49/)
+
+If Fundación UNID sells directly, it issues the customer invoice and
+the distributor accounts for its agreed commission or support service.
+Consider Stripe Connect when the platform needs to route payments among
+independent sellers. Choose the seller and responsibilities before
+selecting the payment routing. [Stripe Connect charge types](https://docs.stripe.com/connect/charges)
 
 ## Veterinary practice management
 
