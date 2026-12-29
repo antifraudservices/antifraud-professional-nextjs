@@ -15,8 +15,8 @@
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
-    "antifraud-portal-components-react": "0.2.0",
-    "antifraud-sdk-node-ts": "0.2.5",
+    "antifraud-portal-components-react": "0.6.0",
+    "antifraud-sdk-node-ts": "0.6.0",
     "next": "16.5.3",
     "react": "19.2.8",
     "react-dom": "19.2.8",
