@@ -24,27 +24,31 @@ and permissions. Private index operations travel from the BFF or an
 authorized client to the Gateway in an encrypted DIDComm message over HTTPS
 POST. A browser download can use GET at the BFF boundary.
 
-The Antifraud message body is a JSON:API primary document whose `data[]`
-contains one or more Communications. A Communication can carry text and
-reference a document, or reference an inner batch of index operations. In the
-inner batch, a read can use the logical method `GET`. Schema.org
-`DigitalDocument` and `MediaObject` identify the exact document and version.
-The file or its authorized locator and digest sits in the same DIDComm
-message's top-level `attachments[]`, outside the JSON:API body and covered by
-encryption. Each Communication references its own attachments.
+The Antifraud message body is a JSON:API primary document. Its `data[]`
+holds one or more ordered Communications. Each Communication can carry
+text and refer to its own file through `relationships.attachments.data[]`.
+The original file, or its protected locator with a multihash, travels in
+the encrypted DIDComm message's top-level `attachments[]`. A separate
+operation attachment can describe index work. Its logical `GET` is an
+operation in the message sent over HTTPS POST to the Gateway.
 
-At an HL7 FHIR interoperability boundary, a shared server-side adapter maps
-the Communication and attachment metadata and preserves the original file
-bytes, media type, version and provenance. For example, an iCalendar
-appointment file (`.ics`, `text/calendar`) is a DIDComm attachment in
-Antifraud. In the SOS appointment profile, the clinical Communication carries
-an inner FHIR Bundle containing an `Appointment` and a `DocumentReference`
-that carries the same calendar file. Use HL7 FHIR on the clinical side and
-keep the canonical Antifraud index Schema.org based. Import, download and
-index updates each require the corresponding permission.
+For example, a message can deliver an iCalendar appointment (`.ics`,
+`text/calendar`) without filing it in the recipient's index. Filing is a
+separate index operation with its own permission. In the SOS clinical
+profile, the `Communication.payload.contentAttachment` contains an inner
+FHIR Bundle. The `Appointment` describes the event and the linked
+`DocumentReference.content[].attachment` carries the same `.ics` file.
+The Antifraud document remains a Schema.org record with a DIDComm attachment.
+
+The proposed shared server-side transformer at the interoperability
+boundary must preserve the exact original bytes, media type, digest, version,
+issuer and provenance for authorized exchanges. The browser uses the same
+BFF handlers where the portal contracts match. The FHIR appointment attachment
+profile has local tests. A full exchange of the same ICS across both data
+spaces still needs composed acceptance.
 
 See the [Gateway transport and acceptance contract](https://github.com/antifraudservices/antifraud-gw-node-ts/blob/main/docs/DOCUMENT_PRODUCT_ACCEPTANCE.md#hl7-fhir-attachment-compatibility)
-for the current implementation and outstanding acceptance.
+for the canonical field mapping and current evidence.
 
 Implementation and acceptance belong to
 [GitHub issue #1](https://github.com/antifraudservices/antifraud-professional-nextjs/issues/1).
