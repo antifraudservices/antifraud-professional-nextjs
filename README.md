@@ -52,16 +52,21 @@ grant their own capability or browse Fabric channels.
 
 ## Encrypted communications and document signatures
 
-The professional inbox uses the governed encrypted Communication collection or
-batch for exchanges with individuals and other professionals. Its protected
-business attachment is a JSON:API primary document containing one or more
-Schema.org `DigitalDocument` and `MediaObject` resources, not a clinical
-Bundle. One immutable manifest may cover one file or a governed set of files.
-The file bytes themselves travel through DIDComm `attachments[]`, inline under
-the governed limit or by protected `links + hash`. This applies to PDF, Excel,
-Word, image, video and every other permitted media type. The panel must never
-label or serialize an attachment as FHIR `DocumentReference`. Implementation
-is tracked in [GitHub issue #1](https://github.com/antifraudservices/antifraud-professional-nextjs/issues/1).
+The encrypted DIDComm message carries a JSON:API primary document in its
+body. Its `data[]` contains the ordered Communications. Each Communication
+can carry text and bind its own files by ID. Original file bytes or their
+protected locators with digest travel in the DIDComm message's top-level
+`attachments[]`. Schema.org `DigitalDocument` and `MediaObject` describe
+the indexed original. A separate attachment can carry the requested index
+operations. The browser uses its backend for frontend (BFF) and the private
+Gateway exchange uses encrypted HTTPS POST.
+
+In the SOS clinical profile, a FHIR batch Bundle carries the Communications.
+The field `Communication.payload.contentAttachment` carries an inner FHIR Bundle. For an iCalendar appointment, the inner Bundle
+carries the `Appointment` and the related `DocumentReference` with the
+`.ics` file. The shared server-side compatibility adapter is the proposed
+place to translate between these containers while preserving authorized
+originals. See the [attachment use case and acceptance status](docs/ATTACHMENT_USE_CASE.md).
 
 Reuse the wallet, cryptography, secure-message and managed-profile behavior
 already implemented in the shared core and Node.js SDKs. Do not recreate key

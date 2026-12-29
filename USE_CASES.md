@@ -19,6 +19,7 @@ for provider-specific evidence and enrollment links.
 | AFP-09 | Issue an organization-signed invoice | Link the applicable delivery or service acceptance records, sign the exact invoice manifest through governed organization custody, and let the buyer verify its original version and issuer proof. | Verified locally in the supplier browser with fixture enrollment and real ERPNext; live issuance source, enrollment and network acceptance pending |
 | AFP-10 | Complete a multiparty signing journey | Each authorized party signs the same version. Verify independent proofs or explicit countersignature order. Share a digital or printed annex and test its complete proof set. | Planned, local proof lab exists |
 | AFP-11 | Issue and verify education evidence in a booklet | An authorized institution issues a qualification or completion credential. Verify its structured credential or signed document; include it in a booklet while retaining the original and its proof. | Education profile partial, booklet and offline acceptance planned |
+| AFP-12 | Review workforce evidence and prepare a holder-bound offer | The authorized employer or source issuer reviews training evidence for the exact employee and wallet binding. A separate issuer path would attest to active and ended employment periods. | Issuer decision and offer eligibility tested locally. Wallet handoff and employment history require composed acceptance. |
 
 ## Authorization and acceptance
 
@@ -85,3 +86,31 @@ approved order reference. The recipient finds the request in the acceptance
 inbox, downloads the exact original and confirms acceptance with the
 enrolled wallet. The Gateway stores the acceptance for that version, which
 a later invoice can reference.
+
+## Review training evidence and hand it to the employee
+
+In Work, the authorized issuer reviews addressed qualification evidence and
+returns an issuer decision. Evidence preparation and issuer confirmation are
+separate steps. For a care employer, Connect Health Professional can initiate
+the configured workforce wallet offer. The Antifraud approval checks the
+active employment, enrolled holder key, reviewed version and verified
+source-issuer proof. A veterinary employee's training belongs to the person's
+training and education collection. Clinical records remain with their health
+provider.
+
+Prove the authorized issuer decision and authoritative readback. Then redeem
+the offer from the enrolled personal wallet using OpenID for Verifiable
+Credential Issuance (OpenID4VCI), and show the same reviewed version in
+Antifraud Personal. Verify denial for unrelated staff, a different holder and
+a different wallet key. Repeat after issuer revocation. The existing local
+Fabric gate establishes eligibility for an offer and revocation. The full
+handoff still requires a combined run with the issuing application and the
+personal wallet.
+
+The legal employer can later attest to the start, active status or end of an
+employment period using its own authorized issuance path. The existing
+training approval requires active employment. Historical employment needs its
+own policy so an authorized former employer can confirm past dates without
+reactivating staff or clinical permissions. A related employment agreement
+can remain under its existing document permissions. See the
+[Gateway acceptance and SP-17 scope](https://github.com/antifraudservices/antifraud-gw-node-ts/blob/main/docs/DOCUMENT_PRODUCT_ACCEPTANCE.md#employment-history-as-a-separate-credential).
