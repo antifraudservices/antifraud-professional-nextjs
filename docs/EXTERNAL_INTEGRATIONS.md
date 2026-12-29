@@ -156,6 +156,20 @@ That confirms file integrity and does not imply issuer verification.
 The same workspace lists authorized saved invoices and can download the
 original through the private invoice index, including after a page reload.
 
+For a licence purchase, open **View saved invoices** and select **Check
+issuer proof** on the invoice. **Download payment receipt** appears when
+the Gateway associates an original receipt with the exact signed PDF and
+UBL pair and the current buyer can read it. The link selects that proof
+version. Its authenticated download verifies the original receipt and
+checks the buyer session again before returning the bytes. The receipt is
+a distinct JSON attachment.
+
+This action requires the Gateway receipt association and the Node SDK
+method `readVerifiedIndexedInvoiceCheckoutReceipt`. When the installed
+SDK lacks that method, the portal continues to show the independently
+verified invoice. Verify the receipt in the same browser session as the
+invoice after deploying the exact SDK and Gateway releases.
+
 The deployment configures `ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN`,
 `ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN` and
 `ANTIFRAUD_DOCUMENT_SESSION_MODULE`. The module is a server-owned

@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Offer the original payment receipt from a verified invoice when the current buyer can access the signed PDF and UBL. Bind the receipt download to the selected proof version and recheck the portal session.
+
 - Show authorized clinic and reimbursement balances for a verified invoice original. Clear prior balances on refresh or access denial.
 
 - Pin the published Antifraud Node SDK and shared portal components at 0.6.0 for the governed document workspace.

@@ -1,4 +1,4 @@
-import {invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, readProofDownloadQuery, uploadInvoiceOriginal} from 'antifraud-sdk-node-ts'
+import {AntifraudGatewayClient, invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, readProofDownloadQuery, uploadInvoiceOriginal} from 'antifraud-sdk-node-ts'
 
 type DocumentConnection = Readonly<{reference: string; label: string}>
 type SettlementSelection = Readonly<{invoiceReference: string; invoiceVersion: string}>
@@ -10,10 +10,17 @@ type DocumentSession = Readonly<{
   readInvoiceSettlement?: (selection: SettlementSelection) => Promise<unknown>
 }>
 
+type CheckoutSelection = Readonly<{artifactId: string; invoiceReference: string; issuerReference: string; manifestVersion: string}>
+type CheckoutClient = Readonly<{
+  readVerifiedIndexedInvoiceRepresentations(artifactId: string): Promise<Omit<CheckoutSelection, 'artifactId'> & {checkoutReceiptArtifactId?: string}>
+  readVerifiedIndexedInvoiceCheckoutReceipt(selection: CheckoutSelection): Promise<{mediaType: string; bytes: Uint8Array}>
+}>
+
 type InvoiceIntakeConfiguration = Readonly<{
   portalOrigin: string
   gatewayEndpoint: string
   resolveSession(cookie: string): Promise<DocumentSession | undefined>
+  openCheckoutClient?: (options: ConstructorParameters<typeof AntifraudGatewayClient>[0]) => CheckoutClient | undefined
   allowLoopbackTest?: boolean
   fetch?: typeof fetch
 }>
@@ -22,6 +29,7 @@ const cursorReference = /^[A-Za-z0-9_-]{1,100}$/u
 const offlineMediaType = 'application/vnd.antifraud.offline-invoice+json'
 const maximumOfflinePackage = 45 * 1024 * 1024
 const invoiceAPI = '/v1/document-index/invoices'
+const maximumCheckoutReceipt = 4096
 const disclosureReference = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u
 const providerReferenceShape = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u
 const media = new Map([
@@ -62,12 +70,18 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
     const {gatewayAccessToken: accessToken} = session
     const url = new URL(request.url)
     if (reading) {
+      const openCheckout = () => (config.openCheckoutClient ?? openCheckoutClient)({
+        baseUrl: endpoint.origin, bearerCredential: async () => accessToken, fetch: upstream,
+        allowLocalTestEndpoint: config.allowLoopbackTest,
+      })
+      const refresh = () => config.resolveSession(cookie)
       if (url.search === '?providers=1') return reply({providers: eligibleConnections(session.documentProviders)}, 200)
       if (url.search === '?accountants=1') return reply({recipients: eligibleConnections(session.documentRecipients)}, 200)
       if (url.searchParams.has('offlineFor')) return downloadOfflineInvoice(url, endpoint, accessToken, upstream)
-      if (url.searchParams.has('verifyFor')) return readInvoiceProof(url, endpoint, accessToken, upstream)
+      if (url.searchParams.has('verifyFor')) return readInvoiceProof(url, endpoint, accessToken, upstream, openCheckout, refresh)
+      if (url.searchParams.has('checkoutReceiptFor')) return downloadCheckoutReceipt(url, endpoint, accessToken, upstream, openCheckout, refresh)
       if (url.searchParams.has('settlementFor')) return readInvoiceSettlement(url, session, endpoint, upstream,
-        () => config.resolveSession(cookie))
+        refresh)
       if (url.searchParams.has('shareFor')) return readInvoiceSharing(url, session, endpoint, upstream)
       return readInvoiceIndex(url, endpoint, accessToken, upstream)
     }
@@ -226,12 +240,67 @@ async function unavailableSharing(response: Response): Promise<Response> {
   return reply({error: 'Invoice sharing is unavailable.'}, status)
 }
 
-async function readInvoiceProof(url: URL, endpoint: URL, token: string, upstream: typeof fetch): Promise<Response> {
+function openCheckoutClient(options: ConstructorParameters<typeof AntifraudGatewayClient>[0]): CheckoutClient | undefined {
+  const client = new AntifraudGatewayClient(options) as AntifraudGatewayClient & Partial<CheckoutClient>
+  if (typeof client.readVerifiedIndexedInvoiceRepresentations !== 'function'
+    || typeof client.readVerifiedIndexedInvoiceCheckoutReceipt !== 'function') return undefined
+  return {
+    readVerifiedIndexedInvoiceRepresentations: client.readVerifiedIndexedInvoiceRepresentations.bind(client),
+    readVerifiedIndexedInvoiceCheckoutReceipt: client.readVerifiedIndexedInvoiceCheckoutReceipt.bind(client),
+  }
+}
+
+async function readInvoiceProof(
+  url: URL, endpoint: URL, token: string, upstream: typeof fetch, openCheckout: () => CheckoutClient | undefined,
+  refresh: () => Promise<DocumentSession | undefined>,
+): Promise<Response> {
   const artifactId = url.searchParams.get('verifyFor')
-  if (!artifactId || !artifactReference.test(artifactId) || [...url.searchParams].length !== 1) {
+  if (!artifactId || !artifactReference.test(artifactId) || url.searchParams.size !== 1) {
     return reply({error: 'Invalid invoice proof request.'}, 400)
   }
-  return readInvoiceProofFor(artifactId, endpoint, token, upstream)
+  const response = await readInvoiceProofFor(artifactId, endpoint, token, upstream)
+  const client = openCheckout()
+  if (!response.ok || !client) return response
+  const proof = await response.json()
+  if (proof.status !== 'verified') return reply(proof, 200)
+  const selected = await client.readVerifiedIndexedInvoiceRepresentations(artifactId).catch(() => undefined)
+  if ((await refresh().catch(() => undefined))?.gatewayAccessToken !== token) return reply({error: 'The invoice proof is unavailable.'}, 404)
+  if (!selected?.checkoutReceiptArtifactId || selected.manifestVersion !== proof.manifestVersion
+    || selected.issuerReference !== proof.issuerReference || selected.invoiceReference !== proof.invoiceReference) return reply(proof, 200)
+  return reply({...proof, checkoutReceiptAvailable: true}, 200)
+}
+
+async function downloadCheckoutReceipt(
+  url: URL, endpoint: URL, token: string, upstream: typeof fetch, openCheckout: () => CheckoutClient | undefined,
+  refresh: () => Promise<DocumentSession | undefined>,
+): Promise<Response> {
+  const artifactId = url.searchParams.get('checkoutReceiptFor')
+  const manifestVersion = url.searchParams.get('version')
+  if (url.searchParams.size !== 2 || !artifactId || !artifactReference.test(artifactId)
+    || !manifestVersion || !artifactReference.test(manifestVersion)) {
+    return reply({error: 'Invalid checkout receipt request.'}, 400)
+  }
+  const unavailable = () => reply({error: 'The payment receipt is unavailable.'}, 404)
+  try {
+    const client = openCheckout()
+    if (!client) return unavailable()
+    const response = await readInvoiceProofFor(artifactId, endpoint, token, upstream)
+    if (!response.ok) return unavailable()
+    const proof = await response.json()
+    if (proof.status !== 'verified' || proof.manifestVersion !== manifestVersion) return unavailable()
+    const receipt = await client.readVerifiedIndexedInvoiceCheckoutReceipt({
+      artifactId, manifestVersion, issuerReference: proof.issuerReference, invoiceReference: proof.invoiceReference,
+    })
+    const {bytes} = receipt
+    if (receipt.mediaType !== 'application/json' || !(bytes instanceof Uint8Array) || !bytes.length
+      || bytes.length > maximumCheckoutReceipt || (await refresh())?.gatewayAccessToken !== token) return unavailable()
+    return new Response(Uint8Array.from(bytes), {headers: {
+      'cache-control': 'no-store', 'content-type': 'application/json', 'content-length': String(bytes.length),
+      'content-disposition': 'attachment; filename="checkout-receipt.json"', 'x-content-type-options': 'nosniff',
+    }})
+  } catch {
+    return unavailable()
+  }
 }
 
 async function readInvoiceProofFor(artifactId: string, endpoint: URL, token: string, upstream: typeof fetch): Promise<Response> {

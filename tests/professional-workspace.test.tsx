@@ -1,4 +1,4 @@
-// Flow contract: Education booklet export submits only the credentials selected in the current session.  an education professional opens only the authenticated issuer inbox, submits an exact addressed decision through the BFF and sees authoritative Gateway state after the BFF reload; the browser never supplies tenant or ledger authority. Education annex requests preserve the selected paper size and exact credentials.
+// Flow contract: Education booklet export submits only the credentials selected in the current session. A checkout receipt link appears only for a verified invoice with a receipt and includes its selected proof version.  an education professional opens only the authenticated issuer inbox, submits an exact addressed decision through the BFF and sees authoritative Gateway state after the BFF reload; the browser never supplies tenant or ledger authority. Education annex requests preserve the selected paper size and exact credentials.
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -148,7 +148,7 @@ describe('Professional workspace', () => {
     vi.stubGlobal('fetch', vi.fn()
       .mockResolvedValueOnce(Response.json({entries: [{artifactId, origin: 'uploaded', mediaType: 'application/pdf'}]}))
       .mockResolvedValueOnce(Response.json({status: 'verified', artifactId, issuerReference: 'org:synthetic-supplier',
-        invoiceReference: 'inv:014', verifiedOriginals: 4, fulfillmentOriginals: 2, offlineExportAvailable: true})))
+        invoiceReference: 'inv:014', manifestVersion: 'selected-version', checkoutReceiptAvailable: true, verifiedOriginals: 4, fulfillmentOriginals: 2, offlineExportAvailable: true})))
     render(<ProfessionalWorkspace environment={{active: 'demo', testNetworkEnabled: false, productionEnabled: false}} profile={profile} />)
     fireEvent.click(screen.getByRole('button', {name: 'Documents'}))
     fireEvent.click(screen.getByRole('button', {name: 'View saved invoices'}))
@@ -156,6 +156,8 @@ describe('Professional workspace', () => {
     expect(await screen.findByText('Issuer signature verified.')).toBeVisible()
     expect(screen.getByText('org:synthetic-supplier')).toBeVisible()
     expect(screen.getByText('2 fulfillment originals')).toBeVisible()
+    expect(screen.getByRole('link', {name: 'Download payment receipt'})).toHaveAttribute('href',
+      '/api/documents/intake?checkoutReceiptFor=' + artifactId + '&version=selected-version')
     expect(screen.getByRole('link', {name: 'Download offline package'})).toHaveAttribute('href', '/api/documents/intake?offlineFor=' + artifactId)
     expect(screen.queryByText('Delivery accepted')).not.toBeInTheDocument()
   })

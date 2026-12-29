@@ -10,6 +10,8 @@ type ProofStatus = {status: 'no-proof' | 'unavailable' | 'verification-failed'} 
   fulfillmentOriginals: number
   acceptedFulfillmentOriginals?: number
   offlineExportAvailable?: true
+  checkoutReceiptAvailable?: true
+  manifestVersion?: string
 }>
 
 type SettlementSummary = Readonly<{
@@ -80,6 +82,10 @@ export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
         <div><dt>Invoice</dt><dd>{result.invoiceReference}</dd></div>
         <div><dt>Evidence</dt><dd>{result.verifiedOriginals} exact originals</dd><dd>{result.fulfillmentOriginals} fulfillment originals</dd></div>
       </dl>
+      {result.checkoutReceiptAvailable && result.manifestVersion && <p>
+        <a href={'/api/documents/intake?' + new URLSearchParams({checkoutReceiptFor: artifactId, version: result.manifestVersion})}
+          download="checkout-receipt.json">Download payment receipt</a>
+      </p>}
       <button type="button" disabled={settlementStatus === 'loading'} onClick={() => void checkSettlement()}>
         View payment status
       </button>

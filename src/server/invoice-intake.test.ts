@@ -1,4 +1,4 @@
-// Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success. Printable annex downloads preserve the supported paper choice and reject invalid combinations.
+// Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success. Printable annex downloads preserve the supported paper choice and reject invalid combinations. Checkout receipts bind the selected signed invoice version and must survive a portal session recheck.
 // @vitest-environment node
 import {createHash} from 'node:crypto'
 import {describe, expect, it, vi} from 'vitest'
@@ -323,4 +323,45 @@ it('loads only the settlement bound to the verified original and withholds resul
   expect((await get('settlementFor=' + artifactId)).status).toBe(404)
   readInvoiceSettlement.mockImplementationOnce(async () => {active = false; return summary})
   expect((await get('settlementFor=' + artifactId)).status).toBe(404)
+})
+
+it('offers and downloads the exact checkout receipt only for the selected invoice and current session', async () => {
+  const artifactId = 'zKYrhPPujAvZQUuttP6nRTMWZEfcWhgPSbZ1cw5K9t1SyDskzcM4B5qB9t1SyDskzcM4B'
+  const manifestVersion = artifactId.slice(0, -1) + 'C'
+  const selection = {artifactId, invoiceReference: 'invoice:licence', issuerReference: 'org:licence-seller', manifestVersion}
+  const original = new TextEncoder().encode('{"receipt":"exact checkout"}\n')
+  let active = true
+  let associated = true
+  const fetch = vi.fn(async () => Response.json({status: 'verified', ...selection, verifiedOriginals: 2, fulfillmentOriginals: 0}))
+  const readVerifiedIndexedInvoiceRepresentations = vi.fn(async () => ({...selection, checkoutReceiptArtifactId: associated ? artifactId : undefined}))
+  const readVerifiedIndexedInvoiceCheckoutReceipt = vi.fn(async () => ({bytes: original, mediaType: 'application/json'}))
+  const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch,
+    resolveSession: async cookie => active && cookie === 'session=opaque' ? responseStatus() : undefined,
+    openCheckoutClient: () => ({readVerifiedIndexedInvoiceRepresentations, readVerifiedIndexedInvoiceCheckoutReceipt}),
+  })
+  const get = (query: string, cookie = 'session=opaque') => route(new Request(portal + '/api/documents/intake?' + query, {
+    headers: {'sec-fetch-site': 'same-origin', cookie},
+  }))
+  const proof = await (await get('verifyFor=' + artifactId)).json()
+  expect(proof.checkoutReceiptAvailable).toBe(true)
+  expect(proof.checkoutReceiptArtifactId).toBeUndefined()
+  associated = false
+  expect((await (await get('verifyFor=' + artifactId)).json()).checkoutReceiptAvailable).toBeUndefined()
+  const path = 'checkoutReceiptFor=' + artifactId + '&version=' + manifestVersion
+  expect((await get(path + '&tenant=foreign')).status).toBe(400)
+  expect((await get(path, 'session=foreign')).status).toBe(401)
+  expect((await get('checkoutReceiptFor=' + artifactId + '&version=' + artifactId)).status).toBe(404)
+  expect(readVerifiedIndexedInvoiceCheckoutReceipt).not.toHaveBeenCalled()
+  associated = true
+  const result = await get(path)
+  expect(result.status).toBe(200)
+  expect(result.headers.get('content-disposition')).toBe('attachment; filename="checkout-receipt.json"')
+  expect(result.headers.get('cache-control')).toBe('no-store')
+  expect(new Uint8Array(await result.arrayBuffer())).toEqual(original)
+  expect(readVerifiedIndexedInvoiceCheckoutReceipt).toHaveBeenCalledWith(selection)
+  readVerifiedIndexedInvoiceCheckoutReceipt.mockImplementationOnce(async () => {
+    active = false
+    return {bytes: original, mediaType: 'application/json'}
+  })
+  expect((await get(path)).status).toBe(404)
 })
