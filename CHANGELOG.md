@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Pin the published Antifraud Node SDK 0.7.0 for exact invoice versions, receipts and registered verification.
+
 - Describe reusable portal handlers and how Antifraud Communication batches and DIDComm attachments map at the HL7 FHIR boundary, including the iCalendar appointment example.
 
 - Offer the original payment receipt from a verified invoice when the current buyer can access the signed PDF and UBL. Bind the receipt download to the selected proof version and recheck the portal session.
