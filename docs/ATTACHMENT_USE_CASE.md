@@ -52,3 +52,16 @@ for the canonical field mapping and current evidence.
 
 Implementation and acceptance belong to
 [GitHub issue #1](https://github.com/antifraudservices/antifraud-professional-nextjs/issues/1).
+
+
+## Registered invoice downloads
+
+The document session module can export
+`resolveInvoiceCommunication(cookie, gatewayAccessToken)`. The BFF uses that
+server-owned resolver for invoice proof, verified original and payment
+receipt reads. It checks the portal session before and after the SDK call.
+Without registered custody for that session the request is unavailable.
+The browser opens the same-origin download for the exact verified version.
+The BFF sends encrypted POST to the Gateway and returns only the authorized
+bytes or a minimal proof summary. Unsigned draft downloads and the index
+listing retain their existing behavior.

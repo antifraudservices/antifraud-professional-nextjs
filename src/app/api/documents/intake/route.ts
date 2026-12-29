@@ -14,10 +14,16 @@ async function documentIntake(request: Request): Promise<Response> {
   try {
     // This deployment module is outside the Next bundle and must resolve in the Node runtime.
     const requireFromServer = process.getBuiltinModule('node:module')?.createRequire(modulePath)
-    const module = requireFromServer?.(modulePath) as {resolveDocumentSession?: Parameters<typeof createInvoiceIntakeRoute>[0]['resolveSession']}
-    if (typeof module?.resolveDocumentSession !== 'function') return unavailable()
+    type Configuration = Parameters<typeof createInvoiceIntakeRoute>[0]
+    const module = requireFromServer?.(modulePath) as {
+      resolveDocumentSession?: Configuration['resolveSession']
+      resolveInvoiceCommunication?: Configuration['resolveInvoiceCommunication']
+    }
+    if (typeof module?.resolveDocumentSession !== 'function' ||
+      (module.resolveInvoiceCommunication !== undefined && typeof module.resolveInvoiceCommunication !== 'function')) return unavailable()
     const handler = createInvoiceIntakeRoute({
       portalOrigin, gatewayEndpoint, resolveSession: module.resolveDocumentSession,
+      ...(module.resolveInvoiceCommunication ? {resolveInvoiceCommunication: module.resolveInvoiceCommunication} : {}),
       allowLoopbackTest: process.env.NODE_ENV !== 'production' && process.env.ANTIFRAUD_DOCUMENT_LOOPBACK_TEST === 'true',
     })
     return await handler(request)
