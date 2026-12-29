@@ -18,6 +18,15 @@ available vocabulary; it never grants professional or organization authority.
 - [Use-case catalog](USE_CASES.md)
 - [Provider status and sandbox enrollment](docs/EXTERNAL_INTEGRATIONS.md)
 
+## Invoice payment status
+
+In Documents, verify an original's issuer proof and select **View payment
+status**. The server resolves the invoice reference and version from that
+proof and reads settlement through the current document session's protected
+Antifraud Node SDK reader. The page shows the clinic balance and, where
+applicable, the reimbursement balance. Access follows the verified employee's
+current Gateway assignment.
+
 ## Intended public scope
 
 - manage authorized clients, assigned work, scheduling and secure

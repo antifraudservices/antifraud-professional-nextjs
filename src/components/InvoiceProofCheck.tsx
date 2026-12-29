@@ -12,6 +12,19 @@ type ProofStatus = {status: 'no-proof' | 'unavailable' | 'verification-failed'} 
   offlineExportAvailable?: true
 }>
 
+type SettlementSummary = Readonly<{
+  invoiceReference: string
+  currency: string
+  mode: 'direct-payment' | 'owner-reimbursement'
+  invoiceBalanceMinor: number
+  ownerReimbursementBalanceMinor: number
+}>
+
+function formatBalance(currency: string, amountMinor: number) {
+  const format = new Intl.NumberFormat(undefined, {style: 'currency', currency, currencyDisplay: 'code'})
+  return format.format(amountMinor / 10 ** (format.resolvedOptions().maximumFractionDigits ?? 2))
+}
+
 const statuses = {
   'no-proof': 'No issuer proof is registered for this original.',
   unavailable: 'Issuer verification is unavailable.',
@@ -21,7 +34,11 @@ const statuses = {
 export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState<ProofStatus>()
+  const [settlement, setSettlement] = useState<SettlementSummary>()
+  const [settlementStatus, setSettlementStatus] = useState<'loading' | 'unavailable'>()
   async function checkProof() {
+    setSettlement(undefined)
+    setSettlementStatus(undefined)
     setBusy(true)
     setResult(undefined)
     try {
@@ -34,11 +51,27 @@ export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
     }
   }
 
+  async function checkSettlement() {
+    if (result?.status !== 'verified') return
+    setSettlement(undefined)
+    setSettlementStatus('loading')
+    try {
+      const response = await fetch('/api/documents/intake?settlementFor=' + encodeURIComponent(artifactId), {cache: 'no-store'})
+      if (!response.ok) throw new Error('Settlement unavailable.')
+      const value = await response.json() as SettlementSummary
+      if (value.invoiceReference !== result.invoiceReference) throw new Error('Unexpected invoice settlement.')
+      setSettlement(value)
+      setSettlementStatus(undefined)
+    } catch {
+      setSettlementStatus('unavailable')
+    }
+  }
+
   const offlineHref = '/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId)
   const annexHref = offlineHref + '&format=proof-annex'
 
   return <>
-    <button type="button" disabled={busy} onClick={() => void checkProof()}>Check issuer proof</button>
+    <button type="button" disabled={busy || settlementStatus === 'loading'} onClick={() => void checkProof()}>Check issuer proof</button>
     {busy ? <p role="status">Checking the issuer signature and originals…</p> : null}
     {result?.status === 'verified' ? <section aria-label="Issuer proof result">
       <p role="status">Issuer signature verified.</p>
@@ -47,6 +80,19 @@ export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
         <div><dt>Invoice</dt><dd>{result.invoiceReference}</dd></div>
         <div><dt>Evidence</dt><dd>{result.verifiedOriginals} exact originals</dd><dd>{result.fulfillmentOriginals} fulfillment originals</dd></div>
       </dl>
+      <button type="button" disabled={settlementStatus === 'loading'} onClick={() => void checkSettlement()}>
+        View payment status
+      </button>
+      {settlementStatus === 'loading' && <p role="status">Checking payment status…</p>}
+      {settlementStatus === 'unavailable' && <p role="status">Payment status is unavailable.</p>}
+      {settlement && <section aria-label="Payment status">
+        <dl>
+          <div><dt>Clinic balance</dt><dd>{formatBalance(settlement.currency, settlement.invoiceBalanceMinor)}</dd></div>
+          {settlement.mode === 'owner-reimbursement' && <div>
+            <dt>Reimbursement balance</dt><dd>{formatBalance(settlement.currency, settlement.ownerReimbursementBalanceMinor)}</dd>
+          </div>}
+        </dl>
+      </section>}
       {result.acceptedFulfillmentOriginals
         ? <p role="status">Recipient acceptance verified for {result.acceptedFulfillmentOriginals} fulfillment record{result.acceptedFulfillmentOriginals === 1 ? '' : 's'}.</p>
         : <p>Fulfillment documents can require separate acceptance signatures.</p>}
