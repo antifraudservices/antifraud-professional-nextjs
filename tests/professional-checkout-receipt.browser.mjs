@@ -1,6 +1,6 @@
 // Flow contract:
 // 1. Open the real Professional Documents workspace as the synthetic buyer and list invoices from its Gateway index.
-// 2. Verify the selected signed invoice, download its original PDF, XML and payment receipt and compare their bytes with the protected originals.
+// 2. Verify the signed PDF and XML and download their exact originals and the payment receipt. The registered profile uses version-pinned downloads for both originals.
 // 3. Open a separate browser context for a foreign tenant, verify its index excludes the invoice and deny a copied download URL.
 // 4. Withdraw the buyer's portal session and deny the existing download URL without changing the persisted receipt.
 // Authorization: the browser never receives a Gateway token or checkout receipt hash. The BFF resolves the request's current session.
@@ -18,10 +18,10 @@ import {pathToFileURL} from 'node:url'
 
 const input = []
 for await (const chunk of process.stdin) input.push(chunk)
-const {gatewayOrigin, artifactId, ublArtifactId, pdfBytes, ublBytes, expectedBytes, buyerToken, foreignToken} = JSON.parse(Buffer.concat(input).toString())
+const {gatewayOrigin, artifactId, ublArtifactId, pdfBytes, ublBytes, expectedBytes, buyerToken, foreignToken, custodyOrigin, custodyKey} = JSON.parse(Buffer.concat(input).toString())
 const gateway = new URL(gatewayOrigin)
 assert.equal(gateway.hostname, '127.0.0.1')
-assert.equal(gateway.protocol, 'http:')
+assert.equal(gateway.protocol, custodyOrigin ? 'https:' : 'http:')
 const {chromium} = await import(pathToFileURL(process.env.ANTIFRAUD_TEST_PLAYWRIGHT_MODULE).href)
 const directory = await mkdtemp(join(tmpdir(), 'professional-checkout-browser-'))
 const authority = join(directory, 'session.cjs')
@@ -30,20 +30,24 @@ const certificate = join(directory, 'cert.pem')
 const privateKey = join(directory, 'key.pem')
 let server, next, browser
 try {
-  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '1',
+  let gatewayEndpoint = gateway.origin
+  if (!custodyOrigin) {
+    execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '1',
     '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
     '-keyout', privateKey, '-out', certificate], {stdio: 'ignore'})
-  server = createHttpsServer({cert: await readFile(certificate), key: await readFile(privateKey)}, (incoming, outgoing) => {
-    const target = gateway.origin + incoming.url
-    const forwarded = request(target, {method: incoming.method, headers: {authorization: incoming.headers.authorization ?? ''}}, result => {
-      outgoing.writeHead(result.statusCode, result.headers)
-      result.pipe(outgoing)
+    server = createHttpsServer({cert: await readFile(certificate), key: await readFile(privateKey)}, (incoming, outgoing) => {
+      const target = gateway.origin + incoming.url
+      const forwarded = request(target, {method: incoming.method, headers: {authorization: incoming.headers.authorization ?? ''}}, result => {
+        outgoing.writeHead(result.statusCode, result.headers)
+        result.pipe(outgoing)
+      })
+      forwarded.on('error', () => outgoing.destroy())
+      incoming.pipe(forwarded)
     })
-    forwarded.on('error', () => outgoing.destroy())
-    incoming.pipe(forwarded)
-  })
-  server.listen(0, '127.0.0.1')
-  await once(server, 'listening')
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    gatewayEndpoint = 'https://127.0.0.1:' + server.address().port
+  }
   const freePort = createServer()
   freePort.listen(0, '127.0.0.1')
   await once(freePort, 'listening')
@@ -58,12 +62,25 @@ try {
       }
       if (cookie === 'checkout=foreign') return {gatewayAccessToken: process.env.TEST_CHECKOUT_FOREIGN}
     }
+    if (process.env.TEST_CHECKOUT_CUSTODY_ORIGIN) {
+      const custody = async (action, value) => {
+        const reply = await fetch(process.env.TEST_CHECKOUT_CUSTODY_ORIGIN + '/' + action, {
+          method: 'POST', headers: {authorization: 'Bearer ' + process.env.TEST_CHECKOUT_CUSTODY_KEY}, body: JSON.stringify(value),
+        })
+        if (!reply.ok) throw new Error('The test custody authority rejected this request.')
+        return reply.json()
+      }
+      exports.resolveInvoiceCommunication = async () => ({
+        seal: message => custody('seal', message), openVerifiedReply: ciphertext => custody('open', ciphertext),
+      })
+    }
   `, {mode: 0o600})
   next = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--webpack', '--hostname', '127.0.0.1', '--port', String(port)], {
     stdio: ['ignore', 'inherit', 'inherit'],
-    env: {...process.env, NODE_ENV: 'development', NEXT_TELEMETRY_DISABLED: '1', NODE_EXTRA_CA_CERTS: certificate,
-      ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN: origin, ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN: 'https://127.0.0.1:' + server.address().port,
+    env: {...process.env, NODE_ENV: 'development', NEXT_TELEMETRY_DISABLED: '1', NODE_EXTRA_CA_CERTS: custodyOrigin ? process.env.NODE_EXTRA_CA_CERTS : certificate,
+      ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN: origin, ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN: gatewayEndpoint,
       ANTIFRAUD_DOCUMENT_SESSION_MODULE: authority, ANTIFRAUD_DOCUMENT_LOOPBACK_TEST: 'true',
+      ...(custodyOrigin ? {TEST_CHECKOUT_CUSTODY_ORIGIN: custodyOrigin, TEST_CHECKOUT_CUSTODY_KEY: custodyKey} : {}),
       TEST_CHECKOUT_BUYER: buyerToken, TEST_CHECKOUT_FOREIGN: foreignToken, TEST_CHECKOUT_WITHDRAWAL: revocation},
   })
   const initial = await waitForPortal(origin)
@@ -94,10 +111,17 @@ try {
     assert.deepEqual(await readFile(await download.path()), Buffer.from(original, 'base64'))
     return download.suggestedFilename()
   }
-  await downloadOriginal(row.getByRole('link', {name: 'Download PDF invoice'}), pdfBytes)
   const ublRow = buyer.getByRole('listitem').filter({hasText: ublArtifactId})
-  await downloadOriginal(ublRow.getByRole('link', {name: 'Download XML invoice'}), ublBytes)
-  await row.getByRole('button', {name: 'Check issuer proof'}).click()
+  if (custodyOrigin) {
+    await row.getByRole('button', {name: 'Check issuer proof'}).click()
+    await downloadOriginal(row.getByRole('link', {name: 'Download verified original'}), pdfBytes)
+    await ublRow.getByRole('button', {name: 'Check issuer proof'}).click()
+    await downloadOriginal(ublRow.getByRole('link', {name: 'Download verified original'}), ublBytes)
+  } else {
+    await downloadOriginal(row.getByRole('link', {name: 'Download PDF invoice'}), pdfBytes)
+    await downloadOriginal(ublRow.getByRole('link', {name: 'Download XML invoice'}), ublBytes)
+    await row.getByRole('button', {name: 'Check issuer proof'}).click()
+  }
   const link = row.getByRole('link', {name: 'Download payment receipt'})
   await link.waitFor()
   const href = await link.getAttribute('href')
