@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Align the README with the Gateway attachment contract and document the reviewed training and employment handoff.
+
 - Serve registered, version-pinned invoice proof and original downloads through the shared portal handler.
 
 - Pin the published Antifraud Node SDK 0.8.0 for registered encrypted invoice proof and original retrieval.
