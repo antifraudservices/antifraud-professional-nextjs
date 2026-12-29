@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Document Intuit Sandbox company consent and add placeholder development app settings to the public environment template.
+
 - Document QuickBooks accounting review and the planned Canadian and Spanish distribution and support roles across Vet, UHC and SOS Chain.
 
 - Align the README with the Gateway attachment contract and document the reviewed training and employment handoff.
