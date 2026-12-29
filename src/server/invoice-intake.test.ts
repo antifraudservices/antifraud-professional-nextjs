@@ -292,3 +292,35 @@ describe('authorized invoice intake', () => {
   })
 
 })
+
+it('loads only the settlement bound to the verified original and withholds results after session withdrawal', async () => {
+  const artifactId = 'zKYrhPPujAvZQUuttP6nRTMWZEfcWhgPSbZ1cw5K9t1SyDskzcM4B5qB9t1SyDskzcM4B'
+  const invoice = {invoiceReference: 'invoice:vet-129', invoiceVersion: artifactId}
+  const fetched = vi.fn<typeof globalThis.fetch>(async input => {
+    expect(String(input)).toBe(gateway + '/v1/document-index/invoices/' + artifactId + '/verification')
+    return Response.json({status: 'verified', artifactId, issuerReference: 'org:clinic',
+      invoiceReference: invoice.invoiceReference, manifestVersion: invoice.invoiceVersion,
+      verifiedOriginals: 2, fulfillmentOriginals: 0})
+  })
+  const summary = {...invoice, currency: 'USD', mode: 'owner-reimbursement',
+    invoiceBalanceMinor: 0, ownerReimbursementBalanceMinor: 8000}
+  let active = true
+  const readInvoiceSettlement = vi.fn(async (_binding: typeof invoice) => summary)
+  const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch: fetched,
+    resolveSession: async () => active ? {...responseStatus(), readInvoiceSettlement} : undefined})
+  const get = (query: string) => route(new Request(portal + '/api/documents/intake?' + query, {
+    headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'},
+  }))
+  expect((await get('settlementFor=' + artifactId + '&tenant=foreign')).status).toBe(400)
+  expect(fetched).not.toHaveBeenCalled()
+  const first = await get('settlementFor=' + artifactId)
+  expect(first.status).toBe(200)
+  expect(first.headers.get('cache-control')).toBe('no-store')
+  const {invoiceVersion: _, ...visible} = summary
+  expect(await first.json()).toEqual(visible)
+  expect(readInvoiceSettlement).toHaveBeenCalledWith(invoice)
+  readInvoiceSettlement.mockResolvedValueOnce({...summary, invoiceVersion: 'different-version'})
+  expect((await get('settlementFor=' + artifactId)).status).toBe(404)
+  readInvoiceSettlement.mockImplementationOnce(async () => {active = false; return summary})
+  expect((await get('settlementFor=' + artifactId)).status).toBe(404)
+})

@@ -1,7 +1,14 @@
 import {invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, readProofDownloadQuery, uploadInvoiceOriginal} from 'antifraud-sdk-node-ts'
 
 type DocumentConnection = Readonly<{reference: string; label: string}>
-type DocumentSession = Readonly<{gatewayAccessToken: string; documentProviders?: readonly DocumentConnection[]; documentRecipients?: readonly DocumentConnection[]}>
+type SettlementSelection = Readonly<{invoiceReference: string; invoiceVersion: string}>
+type DocumentSession = Readonly<{
+  gatewayAccessToken: string
+  documentProviders?: readonly DocumentConnection[]
+  documentRecipients?: readonly DocumentConnection[]
+  /** The deployment supplies the enrolled, protected SDK client for this session. */
+  readInvoiceSettlement?: (selection: SettlementSelection) => Promise<unknown>
+}>
 
 type InvoiceIntakeConfiguration = Readonly<{
   portalOrigin: string
@@ -59,6 +66,8 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
       if (url.search === '?accountants=1') return reply({recipients: eligibleConnections(session.documentRecipients)}, 200)
       if (url.searchParams.has('offlineFor')) return downloadOfflineInvoice(url, endpoint, accessToken, upstream)
       if (url.searchParams.has('verifyFor')) return readInvoiceProof(url, endpoint, accessToken, upstream)
+      if (url.searchParams.has('settlementFor')) return readInvoiceSettlement(url, session, endpoint, upstream,
+        () => config.resolveSession(cookie))
       if (url.searchParams.has('shareFor')) return readInvoiceSharing(url, session, endpoint, upstream)
       return readInvoiceIndex(url, endpoint, accessToken, upstream)
     }
@@ -222,6 +231,10 @@ async function readInvoiceProof(url: URL, endpoint: URL, token: string, upstream
   if (!artifactId || !artifactReference.test(artifactId) || [...url.searchParams].length !== 1) {
     return reply({error: 'Invalid invoice proof request.'}, 400)
   }
+  return readInvoiceProofFor(artifactId, endpoint, token, upstream)
+}
+
+async function readInvoiceProofFor(artifactId: string, endpoint: URL, token: string, upstream: typeof fetch): Promise<Response> {
   try {
     const response = await upstream(new URL(`${invoiceAPI}/${artifactId}/verification`, endpoint), {
       headers: {authorization: `Bearer ${token}`},
@@ -250,6 +263,41 @@ async function readInvoiceProof(url: URL, endpoint: URL, token: string, upstream
   } catch {
     return reply({error: 'The invoice proof is unavailable.'}, 502)
   }
+}
+
+async function readInvoiceSettlement(
+  url: URL, session: DocumentSession, endpoint: URL, upstream: typeof fetch, refresh: () => Promise<DocumentSession | undefined>,
+): Promise<Response> {
+  const artifactId = url.searchParams.get('settlementFor')
+  if (!artifactId || !artifactReference.test(artifactId) || url.searchParams.size !== 1) {
+    return reply({error: 'Invalid invoice settlement request.'}, 400)
+  }
+  const unavailable = () => reply({error: 'Payment status is unavailable.'}, 404)
+  if (!session.readInvoiceSettlement) return unavailable()
+  try {
+    const proof = await readInvoiceProofFor(artifactId, endpoint, session.gatewayAccessToken, upstream)
+    if (!proof.ok) return unavailable()
+    const {status, invoiceReference, manifestVersion} = await proof.json()
+    if (status !== 'verified') return unavailable()
+    const result = await session.readInvoiceSettlement({invoiceReference, invoiceVersion: manifestVersion})
+    if (!result || typeof result !== 'object' || Array.isArray(result)) return unavailable()
+    const settlement = result as Record<string, unknown>
+    const {currency, mode, invoiceBalanceMinor, ownerReimbursementBalanceMinor} = settlement
+    if (settlement.invoiceReference !== invoiceReference || settlement.invoiceVersion !== manifestVersion ||
+      typeof currency !== 'string' || !/^[A-Z]{3}$/u.test(currency) ||
+      (mode !== 'direct-payment' && mode !== 'owner-reimbursement') ||
+      !isBalance(invoiceBalanceMinor) || !isBalance(ownerReimbursementBalanceMinor) ||
+      (mode === 'direct-payment' && ownerReimbursementBalanceMinor !== 0)) return unavailable()
+    const current = await refresh()
+    if (!current?.readInvoiceSettlement || current.gatewayAccessToken !== session.gatewayAccessToken) return unavailable()
+    return reply({invoiceReference, currency, mode, invoiceBalanceMinor, ownerReimbursementBalanceMinor}, 200)
+  } catch {
+    return unavailable()
+  }
+}
+
+function isBalance(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 }
 
 async function downloadOfflineInvoice(url: URL, endpoint: URL, token: string, upstream: typeof fetch): Promise<Response> {
