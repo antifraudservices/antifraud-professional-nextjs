@@ -84,11 +84,14 @@ app owner and company consent authorizes the app's data access.
 The Antifraud Professional development app completed Sandbox consent
 and token exchange. An authenticated call to the Sandbox
 [CompanyInfo endpoint](https://developer.intuit.com/docs/api/accounting/CompanyInfo)
-returned HTTP 200 and a QuickBooks company record. This confirms Sandbox
-accounting access. Reading an invoice and its PDF, mapping to the Sandbox
-catalog and posting an approved supplier bill each require separate proof.
-Use development credentials and keep the Canadian company's production
-connection separate.
+returned HTTP 200 and a QuickBooks company record. In a separate read,
+the locally stored refresh token obtained a fresh access token. The
+[Sandbox invoice API](https://developer.intuit.com/app/developer/qbo/docs/api/accounting/ecommerce/invoice)
+returned an existing invoice and its PDF. The probe checked the PDF media
+type and file header. The source read does not demonstrate filing those
+bytes in Antifraud. Mapping the Sandbox catalog and posting an approved
+supplier bill also require separate proof. Use development credentials
+and keep the Canadian company's production connection separate.
 
 ### Accounting import and commercial roles
 
