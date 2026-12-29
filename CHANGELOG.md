@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Record the successful QuickBooks Sandbox token refresh, invoice read and PDF retrieval.
+
 - Record verified Intuit Sandbox company access and the remaining QuickBooks transaction acceptance checks.
 
 - Document Intuit Sandbox company consent and add placeholder development app settings to the public environment template.
