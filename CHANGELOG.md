@@ -4,6 +4,36 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Offer the original payment receipt from a verified invoice when the current buyer can access the signed PDF and UBL. Bind the receipt download to the selected proof version and recheck the portal session.
+
+- Show authorized clinic and reimbursement balances for a verified invoice original. Clear prior balances on refresh or access denial.
+
+- Pin the published Antifraud Node SDK and shared portal components at 0.6.0 for the governed document workspace.
+- Offer A4 and US Letter downloads for printable invoice, agreement and education signature annexes.
+- Accept invoice PDF uploads up to 2 MiB and retain the 700 KiB XML limit.
+
+- Download the private printable signature annex for selected education credentials.
+
+- Allow an authorized filing owner to send invitations for an approved agreement version.
+
+- Link the protected printable agreement annex from an eligible completed agreement.
+
+- Download the printable signature annex from the saved invoice proof panel.
+
+- Show safe storage limit and file safety feedback from shared invoice upload handling.
+
+- Open, authorize and withdraw future invoice access from the saved invoice accounting panel.
+
+- Link completed agreements to the authorized offline download from My agreements.
+
+- Add private commercial document filing, scoped accounting access and
+  exact original verification.
+- Create and reopen addressed invoice issuance requests for the enrolled
+  supplier. Review exact originals and confirm approval with the enrolled
+  organization wallet.
+- Support separate recipient acceptance, agreement signatures and selected
+  education booklet export.
+
 - Add the full neutral Professional workspace with Home, Clients, Work,
   Scheduling, Catalog, Communications and Trust while preserving the existing
   addressed issuer-inbox journey.

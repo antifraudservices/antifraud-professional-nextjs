@@ -1,19 +1,25 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { CatalogManagementWorkspace, NeutralWorkspace, ProfessionalOperationsHome, SectorPortalShell, TrustVerificationWorkspace, type PortalEnvironment, type ProfessionalDestination, type SectorPortalNavigationItem, type TrustVerificationKind } from 'antifraud-portal-components-react'
+import { DocumentSectionPanel, FulfillmentApprovalPanel, InvoiceIssuancePanel, CatalogManagementWorkspace, NeutralWorkspace, ProfessionalOperationsHome, SectorPortalShell, TrustVerificationWorkspace, type PortalEnvironment, type ProfessionalDestination, type SectorPortalNavigationItem, type TrustVerificationKind } from 'antifraud-portal-components-react'
+import { InvoiceIntakeForm } from './InvoiceIntakeForm'
+import { AgreementApprovalWorkspace } from './AgreementApprovalWorkspace'
+import { createInvoiceIssuanceClient } from 'antifraud-sdk-node-ts/invoice-issuance-browser'
+import { createFulfillmentApprovalClient } from 'antifraud-sdk-node-ts/fulfillment-approval-browser'
+import { createDocumentSectionPortalClient } from 'antifraud-sdk-node-ts/document-section-browser'
+import { EducationBookletWorkspace } from './EducationBookletWorkspace'
 import { PortalHeader } from 'uhc-portal-components-react'
 import type { ProfessionalPortalProfile } from '../config/portal-profile'
 
 type Environment = Readonly<{active: PortalEnvironment; testNetworkEnabled: boolean; productionEnabled: boolean}>
 type InboxItem = Readonly<{evidenceLocator: string; lifecycleStatus: string; deliveryState: string; channelFamily: string; queuedAt: string}>
 type EvidenceDetail = Readonly<{evidenceLocator: string; confidentialClaims: Readonly<Record<string, unknown>>}>
-type View = 'home' | 'clients' | 'work' | 'scheduling' | 'catalog' | 'communications' | 'trust'
+type View = 'home' | 'clients' | 'work' | 'scheduling' | 'catalog' | 'communications' | 'trust' | 'documents'
 type WorkView = 'evidence' | 'inbox' | 'tasks'
 
 const NAVIGATION: readonly SectorPortalNavigationItem[] = Object.freeze([
   {id: 'home', label: 'Home'}, {id: 'clients', label: 'Clients'}, {id: 'work', label: 'Work'}, {id: 'scheduling', label: 'Scheduling'},
-  {id: 'catalog', label: 'Catalog'}, {id: 'communications', label: 'Communications'}, {id: 'trust', label: 'Trust'},
+  {id: 'catalog', label: 'Catalog'}, {id: 'documents', label: 'Documents'}, {id: 'communications', label: 'Communications'}, {id: 'trust', label: 'Trust'},
 ])
 
 function classificationFrom(detail: EvidenceDetail | undefined): Readonly<{system: string; version?: string; uri?: string; code: string; display?: string}> | undefined {
@@ -25,6 +31,10 @@ function classificationFrom(detail: EvidenceDetail | undefined): Readonly<{syste
   if (typeof value.system !== 'string' || typeof value.code !== 'string') return undefined
   return {system: value.system, code: value.code, ...(typeof value.version === 'string' ? {version: value.version} : {}), ...(typeof value.uri === 'string' ? {uri: value.uri} : {}), ...(typeof value.display === 'string' ? {display: value.display} : {})}
 }
+
+const fulfillment = createFulfillmentApprovalClient((input, init) => fetch(input, init), '/api/documents/fulfillment')
+const invoiceIssuance = createInvoiceIssuanceClient((input, init) => fetch(input, init), '/api/documents/invoice-issuance')
+const sectionActions = createDocumentSectionPortalClient((input, init) => fetch(input, init), '/api/documents/sections')
 
 export function ProfessionalWorkspace({environment, profile}: Readonly<{environment: Environment; profile: ProfessionalPortalProfile}>) {
   const [view, setView] = useState<View>('home')
@@ -77,6 +87,7 @@ export function ProfessionalWorkspace({environment, profile}: Readonly<{environm
     {view === 'clients' ? <NeutralWorkspace title="Clients" description="Manage authorized client organizations, contacts and subject records. A directory relationship never grants evidence access."/> : null}
     {view === 'scheduling' ? <NeutralWorkspace title="Scheduling" description="Manage availability, appointments, assigned professionals and service locations through the shared scheduling contract."/> : null}
     {view === 'catalog' ? <CatalogManagementWorkspace onOpen={kind => setStatus(`${kind} management requires the shared catalog BFF adapter.`)}/> : null}
+    {view === 'documents' ? <NeutralWorkspace title="Documents" description="Add an original PDF or XML supplier invoice."><InvoiceIntakeForm/><DocumentSectionPanel actions={sectionActions}/><FulfillmentApprovalPanel actions={fulfillment}/><InvoiceIssuancePanel actions={invoiceIssuance}/><AgreementApprovalWorkspace/><EducationBookletWorkspace/></NeutralWorkspace> : null}
     {view === 'communications' ? <NeutralWorkspace title="Communications" description="Manage secure, purpose-bound conversations attached to an authorized client, task or service context."/> : null}
     {view === 'trust' ? <><TrustVerificationWorkspace requests={[]} onSelect={kind => {setTrustDraft(kind); setStatus('Trust request not submitted: an authoritative provider adapter is required.')}}/>{trustDraft ? <div className="professional-trust-draft" role="note">Draft: {trustDraft.replaceAll('-', ' ')}. No result has been asserted.</div> : null}</> : null}
     {view === 'work' ? <section className="professional-workspace"><header><h1>Work</h1><p>Evidence, assigned tasks and decisions for the active organization.</p><div className="work-tabs"><button type="button" aria-current={workView === 'evidence' ? 'page' : undefined} onClick={() => setWorkView('evidence')}>Evidence task</button><button type="button" aria-current={workView === 'inbox' ? 'page' : undefined} onClick={() => setWorkView('inbox')}>Issuer inbox</button><button type="button" aria-current={workView === 'tasks' ? 'page' : undefined} onClick={() => setWorkView('tasks')}>Tasks</button></div></header>

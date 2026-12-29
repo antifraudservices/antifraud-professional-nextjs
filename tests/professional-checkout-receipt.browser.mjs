@@ -1,0 +1,139 @@
+// Flow contract:
+// 1. Open the real Professional Documents workspace as the synthetic buyer and list invoices from its Gateway index.
+// 2. Verify the selected signed invoice, download its original PDF, XML and payment receipt and compare their bytes with the protected originals.
+// 3. Open a separate browser context for a foreign tenant, verify its index excludes the invoice and deny a copied download URL.
+// 4. Withdraw the buyer's portal session and deny the existing download URL without changing the persisted receipt.
+// Authorization: the browser never receives a Gateway token or checkout receipt hash. The BFF resolves the request's current session.
+// Persistence: signed invoice proof and receipt data come from the configured Gateway and its protected store.
+import assert from 'node:assert/strict'
+import {execFileSync, spawn} from 'node:child_process'
+import {once} from 'node:events'
+import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises'
+import {createServer as createHttpsServer} from 'node:https'
+import {createServer, request} from 'node:http'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {setTimeout as wait} from 'node:timers/promises'
+import {pathToFileURL} from 'node:url'
+
+const input = []
+for await (const chunk of process.stdin) input.push(chunk)
+const {gatewayOrigin, artifactId, ublArtifactId, pdfBytes, ublBytes, expectedBytes, buyerToken, foreignToken} = JSON.parse(Buffer.concat(input).toString())
+const gateway = new URL(gatewayOrigin)
+assert.equal(gateway.hostname, '127.0.0.1')
+assert.equal(gateway.protocol, 'http:')
+const {chromium} = await import(pathToFileURL(process.env.ANTIFRAUD_TEST_PLAYWRIGHT_MODULE).href)
+const directory = await mkdtemp(join(tmpdir(), 'professional-checkout-browser-'))
+const authority = join(directory, 'session.cjs')
+const revocation = join(directory, 'withdrawn')
+const certificate = join(directory, 'cert.pem')
+const privateKey = join(directory, 'key.pem')
+let server, next, browser
+try {
+  execFileSync('openssl', ['req', '-x509', '-nodes', '-newkey', 'rsa:2048', '-days', '1',
+    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
+    '-keyout', privateKey, '-out', certificate], {stdio: 'ignore'})
+  server = createHttpsServer({cert: await readFile(certificate), key: await readFile(privateKey)}, (incoming, outgoing) => {
+    const target = gateway.origin + incoming.url
+    const forwarded = request(target, {method: incoming.method, headers: {authorization: incoming.headers.authorization ?? ''}}, result => {
+      outgoing.writeHead(result.statusCode, result.headers)
+      result.pipe(outgoing)
+    })
+    forwarded.on('error', () => outgoing.destroy())
+    incoming.pipe(forwarded)
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const freePort = createServer()
+  freePort.listen(0, '127.0.0.1')
+  await once(freePort, 'listening')
+  const port = freePort.address().port
+  await new Promise((resolve, reject) => freePort.close(error => error ? reject(error) : resolve()))
+  const origin = 'http://127.0.0.1:' + port
+  await writeFile(authority, `
+    const { existsSync } = require('node:fs')
+    exports.resolveDocumentSession = async cookie => {
+      if (cookie === 'checkout=buyer' && !existsSync(process.env.TEST_CHECKOUT_WITHDRAWAL)) {
+        return {gatewayAccessToken: process.env.TEST_CHECKOUT_BUYER}
+      }
+      if (cookie === 'checkout=foreign') return {gatewayAccessToken: process.env.TEST_CHECKOUT_FOREIGN}
+    }
+  `, {mode: 0o600})
+  next = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--webpack', '--hostname', '127.0.0.1', '--port', String(port)], {
+    stdio: ['ignore', 'inherit', 'inherit'],
+    env: {...process.env, NODE_ENV: 'development', NEXT_TELEMETRY_DISABLED: '1', NODE_EXTRA_CA_CERTS: certificate,
+      ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN: origin, ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN: 'https://127.0.0.1:' + server.address().port,
+      ANTIFRAUD_DOCUMENT_SESSION_MODULE: authority, ANTIFRAUD_DOCUMENT_LOOPBACK_TEST: 'true',
+      TEST_CHECKOUT_BUYER: buyerToken, TEST_CHECKOUT_FOREIGN: foreignToken, TEST_CHECKOUT_WITHDRAWAL: revocation},
+  })
+  const initial = await waitForPortal(origin)
+  assert.equal(initial.status, 200)
+  await initial.body?.cancel()
+  browser = await chromium.launch({headless: true})
+  async function open(subject) {
+    const context = await browser.newContext({acceptDownloads: true})
+    await context.addCookies([{url: origin, name: 'checkout', value: subject, httpOnly: true}])
+    const page = await context.newPage()
+    await page.goto(origin)
+    await page.getByRole('button', {name: 'Documents', exact: true}).click()
+    const loaded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/documents/intake' &&
+      !new URL(response.url()).search && response.request().method() === 'GET')
+    await page.getByRole('button', {name: 'View saved invoices'}).click()
+    const response = await loaded
+    assert.equal(response.status(), 200)
+    const {entries} = await response.json()
+    assert.ok(Array.isArray(entries))
+    return {page, entries}
+  }
+  const {page: buyer, entries: buyerEntries} = await open('buyer')
+  assert.ok(buyerEntries.some(entry => entry.artifactId === artifactId))
+  assert.ok(buyerEntries.some(entry => entry.artifactId === ublArtifactId))
+  const row = buyer.getByRole('listitem').filter({hasText: artifactId})
+  async function downloadOriginal(link, original) {
+    const [download] = await Promise.all([buyer.waitForEvent('download'), link.click()])
+    assert.deepEqual(await readFile(await download.path()), Buffer.from(original, 'base64'))
+    return download.suggestedFilename()
+  }
+  await downloadOriginal(row.getByRole('link', {name: 'Download PDF invoice'}), pdfBytes)
+  const ublRow = buyer.getByRole('listitem').filter({hasText: ublArtifactId})
+  await downloadOriginal(ublRow.getByRole('link', {name: 'Download XML invoice'}), ublBytes)
+  await row.getByRole('button', {name: 'Check issuer proof'}).click()
+  const link = row.getByRole('link', {name: 'Download payment receipt'})
+  await link.waitFor()
+  const href = await link.getAttribute('href')
+  assert.ok(href)
+  assert.equal(await downloadOriginal(link, expectedBytes), 'checkout-receipt.json')
+  const fetchReceipt = (page, target) => page.evaluate(async path => {
+    const response = await fetch(path, {cache: 'no-store'})
+    return {status: response.status, disposition: response.headers.get('content-disposition')}
+  }, target)
+  const {page: foreign, entries: foreignEntries} = await open('foreign')
+  assert.ok(foreignEntries.every(entry => entry.artifactId !== artifactId && entry.artifactId !== ublArtifactId))
+  assert.deepEqual(await fetchReceipt(foreign, href), {status: 404, disposition: null})
+  await writeFile(revocation, '', {mode: 0o600})
+  assert.deepEqual(await fetchReceipt(buyer, href), {status: 401, disposition: null})
+  console.log('PROFESSIONAL_CHECKOUT_RECEIPT_BROWSER_OK')
+} finally {
+  if (browser) await browser.close()
+  if (next && next.exitCode === null) {
+    next.kill('SIGTERM')
+    await once(next, 'exit')
+  }
+  if (server) {
+    server.closeAllConnections()
+    await new Promise(resolve => server.close(resolve))
+  }
+  await rm(directory, {recursive: true, force: true})
+}
+
+async function waitForPortal(origin) {
+  const deadline = Date.now() + 65_000
+  while (Date.now() < deadline && next?.exitCode === null) {
+    try {
+      return await fetch(origin, {signal: AbortSignal.timeout(Math.max(1, deadline - Date.now()))})
+    } catch {
+      await wait(200)
+    }
+  }
+  throw new Error('The Professional portal did not become ready.')
+}

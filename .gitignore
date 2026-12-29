@@ -1,6 +1,5 @@
 .DS_Store
 .env*
-!.env.example
 .next/
 node_modules/
 screenshots/
@@ -13,5 +12,3 @@ node_modules/
 test-results/
 screenshots/
 snapshots/
-.env*
-!.env.example
