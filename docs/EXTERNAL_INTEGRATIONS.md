@@ -73,6 +73,14 @@ for the owner of the connection. The local read probe loads `.env.erp.local`
 explicitly and calls only the sandbox API. Keep credentials and signed
 requests out of issues, logs and documentation.
 
+In the [Intuit OAuth 2.0 Playground](https://developer.intuit.com/app/developer/playground),
+select the development app and the Accounting scope
+(`com.intuit.quickbooks.accounting`). Connect a Sandbox company and
+exchange the authorization code for tokens. The company ID is the Realm
+ID shown after consent. Keep that company connection and its refresh
+token in private server custody. The developer sign-in identifies the
+app owner and company consent authorizes the app's data access.
+
 ### Accounting import and commercial roles
 
 An enrolled accounting connector reads the exact signed PDF, UBL and
