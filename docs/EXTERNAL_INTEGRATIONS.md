@@ -93,6 +93,16 @@ bytes in Antifraud. Mapping the Sandbox catalog and posting an approved
 supplier bill also require separate proof. Use development credentials
 and keep the Canadian company's production connection separate.
 
+An authenticated Sandbox catalog check returned HTTP 200 for preferences,
+vendors, payable accounts and items. This company uses USD as its home
+currency and has multicurrency disabled. None of the active vendors or
+payable accounts is available in CAD. The CAD 2.50 licence bill therefore
+needs a Canadian Sandbox company. Choose Canada when creating the Plus
+sandbox and authorize Antifraud Professional for that company's Realm ID.
+Maintain the CAD amount and approve the exact supplier, items and payable
+account in that company before any posting.
+[QuickBooks Sandbox setup](https://static.developer.intuit.com/output_html/qbo/docs/develop/sandboxes/manage-your-sandboxes.html)
+
 ### Accounting import and commercial roles
 
 An enrolled accounting connector reads the exact signed PDF, UBL and
