@@ -21,10 +21,15 @@ async function documentIntake(request: Request): Promise<Response> {
     }
     if (typeof module?.resolveDocumentSession !== 'function' ||
       (module.resolveInvoiceCommunication !== undefined && typeof module.resolveInvoiceCommunication !== 'function')) return unavailable()
+    const allowLoopbackTest = process.env.NODE_ENV !== 'production'
+      && process.env.ANTIFRAUD_DOCUMENT_LOOPBACK_TEST === 'true'
+      && new URL(portalOrigin).hostname === '127.0.0.1'
+      && new URL(gatewayEndpoint).hostname === '127.0.0.1'
+    if (!module.resolveInvoiceCommunication && !allowLoopbackTest) return unavailable()
     const handler = createInvoiceIntakeRoute({
       portalOrigin, gatewayEndpoint, resolveSession: module.resolveDocumentSession,
       ...(module.resolveInvoiceCommunication ? {resolveInvoiceCommunication: module.resolveInvoiceCommunication} : {}),
-      allowLoopbackTest: process.env.NODE_ENV !== 'production' && process.env.ANTIFRAUD_DOCUMENT_LOOPBACK_TEST === 'true',
+      allowLoopbackTest,
     })
     return await handler(request)
   } catch {
