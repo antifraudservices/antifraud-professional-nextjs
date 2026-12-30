@@ -35,7 +35,7 @@ test.each([
 ])('shows the outcome of the server exchange (%s)', async (status, message) => {
   const getIdToken = vi.fn(async () => 'synthetic-token')
   firebase.signInWithPopup.mockResolvedValue({user: {getIdToken}})
-  const exchange = vi.fn(async () => new Response(null, {status}))
+  const exchange = vi.fn(async (path: string) => new Response(null, {status:path.endsWith('/end') ? 204 : status}))
   vi.stubGlobal('fetch', exchange)
 
   render(<DocumentSignIn config={config}/>)
@@ -44,7 +44,13 @@ test.each([
   expect(firebase.initializeAuth).toHaveBeenCalledWith(
     expect.anything(), expect.objectContaining({persistence: firebase.inMemoryPersistence}),
   )
-  expect(exchange).toHaveBeenCalledExactlyOnceWith('/api/documents/session', {
+  expect(exchange).toHaveBeenNthCalledWith(1, '/api/documents/session/end', {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+  })
+  expect(exchange).toHaveBeenNthCalledWith(2, '/api/documents/session', {
     method: 'POST',
     credentials: 'same-origin',
     cache: 'no-store',
@@ -52,6 +58,25 @@ test.each([
     headers: {Authorization: 'Bearer synthetic-token'},
   })
   expect(firebase.signOut).toHaveBeenCalledOnce()
+})
+
+test('reports a sign-out failure and withholds account replacement until sign-out succeeds', async () => {
+  const getIdToken = vi.fn(async () => 'synthetic-token')
+  firebase.signInWithPopup.mockResolvedValue({user: {getIdToken}})
+  const exchange = vi.fn().mockResolvedValueOnce(new Response(null, {status:503}))
+    .mockResolvedValueOnce(new Response(null, {status:204}))
+  vi.stubGlobal('fetch', exchange)
+  const onSessionEnded = vi.fn()
+  render(<DocumentSignIn config={config} onSessionEnded={onSessionEnded}/>)
+  fireEvent.click(screen.getByRole('button', {name: 'Sign in with Google'}))
+  await screen.findByText('Could not end the document session. Try again.')
+  expect(getIdToken).not.toHaveBeenCalled()
+  expect(exchange).toHaveBeenCalledTimes(1)
+  expect(onSessionEnded).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', {name: 'Sign out of documents'}))
+  await screen.findByText('Document session ended.')
+  expect(exchange).toHaveBeenCalledTimes(2)
+  expect(onSessionEnded).toHaveBeenCalledOnce()
 })
 
 test('does not show the sign-in option without a configured Firebase web app', () => {

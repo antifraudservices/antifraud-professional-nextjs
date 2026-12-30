@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Close the current document session on sign-out or account replacement and clear the document panels after confirmed revocation.
+
 - Start a private document session with Google sign-in using the configured Firebase web app.
 - Bind document sign-in to the configured public host behind the Next listener.
 

@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, expect, test, vi} from 'vitest'
 import {POST} from '../app/api/documents/session/route'
+import {POST as end} from '../app/api/documents/session/end/route'
 
 const origin = 'https://portal.example.invalid'
 afterEach(() => vi.unstubAllEnvs())
@@ -34,6 +35,18 @@ test('uses the configured authority without enabling another origin', async () =
     expect(unavailable.status).toBe(503)
     expect(await unavailable.text()).not.toContain('private authority failure')
     expect(unavailable.headers.has('set-cookie')).toBe(false)
+    await writeFile(join(directory, 'end.cjs'), `exports.endDocumentPortalSession = async request => {
+      if (request.url !== 'https://portal.example.invalid/api/documents/session/end' ||
+          request.headers.get('cookie') !== '__Host-antifraud-documents=fixture' ||
+          request.headers.has('authorization')) return new Response(null, {status:400})
+      return new Response(null, {status:204,headers:{'set-cookie':'__Host-antifraud-documents=; Path=/; Secure; Max-Age=0'}})
+    }`)
+    vi.stubEnv('ANTIFRAUD_DOCUMENT_SESSION_MODULE', join(directory, 'end.cjs'))
+    const endResponse = await end(new Request('http://next-internal:8080/api/documents/session/end', {
+      method:'POST', headers:{origin,host:'portal.example.invalid',cookie:'__Host-antifraud-documents=fixture',authorization:'Bearer ignored'},
+    }))
+    expect(endResponse.status).toBe(204)
+    expect(endResponse.headers.get('set-cookie')).toContain('Max-Age=0')
   } finally {
     await rm(directory, {recursive:true,force:true})
   }

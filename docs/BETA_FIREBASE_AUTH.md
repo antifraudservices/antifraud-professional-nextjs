@@ -33,6 +33,11 @@ stored the Secure, HttpOnly, SameSite=Lax host-only cookie. The Firebase
 browser credential was absent from local storage. Live Google login and
 the deployed document authority require separate environment proof.
 
+The same local Chromium run confirmed that "Sign out of documents" expired
+the approved cookie and discarded the selected invoice and document panel
+state. The Gateway's separate Firestore readback checked that the session's
+existing admission ceased while a second admission remained usable.
+
 - Enable Google in **Authentication > Sign-in method** and select
   `cto@antifraud.services` as the project support email.
 - Authorize the generated Firebase domains, `localhost` and all four portal

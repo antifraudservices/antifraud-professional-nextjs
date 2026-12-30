@@ -265,6 +265,11 @@ The browser sends its freshly acquired Firebase ID token to the portal's
 server verifies the login and current document assignment before issuing
 a secure cookie scoped to that portal host. Gateway document requests
 continue through the registered encrypted Communication SDK.
+The module also exports `endDocumentPortalSession(request)` for same-origin
+`POST /api/documents/session/end`. It revokes the exact browser session in
+the protected registry before returning the expired cookie. The portal resets
+its document panels after confirmation. It requires that confirmation before
+exchanging another account's login for a new document session.
 It verifies the opaque browser session and returns a Gateway access
 token with the necessary register and own-read scope, or no session.
 The deployed invoice route also requires `resolveInvoiceCommunication`.
