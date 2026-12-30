@@ -13,13 +13,13 @@ test('uses the configured authority without enabling another origin', async () =
   try {
     const modulePath = join(directory, 'authority.cjs')
     await writeFile(modulePath, `exports.exchangeDocumentPortalSession = async request => {
-      if (request.headers.get('authorization') === 'Bearer approved') {
+      if (request.url === 'https://portal.example.invalid/api/documents/session' && request.headers.get('authorization') === 'Bearer approved') {
         return new Response(null, {status:204,headers:{'set-cookie':'__Host-antifraud-documents=fixture; Path=/; Secure; HttpOnly'}})
       }
       throw new Error('private authority failure')
     }`)
-    const call = (requestOrigin = origin, credential = 'approved') => POST(new Request(origin + '/api/documents/session', {
-      method: 'POST', headers: {origin:requestOrigin, authorization:'Bearer ' + credential},
+    const call = (requestOrigin = origin, credential = 'approved', host = 'portal.example.invalid') => POST(new Request('http://next-internal:8080/api/documents/session', {
+      method: 'POST', headers: {origin:requestOrigin, host, authorization:'Bearer ' + credential},
     }))
     vi.stubEnv('ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN', origin)
     vi.stubEnv('ANTIFRAUD_DOCUMENT_SESSION_MODULE', '')
@@ -29,6 +29,7 @@ test('uses the configured authority without enabling another origin', async () =
     expect(response.status).toBe(204)
     expect(response.headers.get('set-cookie')).toContain('__Host-antifraud-documents=fixture')
     expect((await call('https://foreign.example.invalid')).status).toBe(403)
+    expect((await call(origin, 'approved', 'foreign.example.invalid')).status).toBe(403)
     const unavailable = await call(origin, 'failed')
     expect(unavailable.status).toBe(503)
     expect(await unavailable.text()).not.toContain('private authority failure')

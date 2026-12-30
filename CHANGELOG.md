@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Start a private document session with Google sign-in using the configured Firebase web app.
+- Bind document sign-in to the configured public host behind the Next listener.
+
 - Accept a same-origin document session exchange through the configured server authority.
 
 - Pin the published Antifraud Node SDK 0.14.0 after local browser verification

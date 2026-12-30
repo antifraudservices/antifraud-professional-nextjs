@@ -14,6 +14,25 @@ organization, group, learner, evidence, wallet, issuer or signing authority.
 
 ## Required setup and proof
 
+Open Documents and choose "Sign in with Google". The portal keeps Firebase
+credentials in browser memory during sign-in, exchanges the ID token by POST
+for the server's host-only cookie, and clears the browser Firebase session.
+The operation succeeds only with an approved document assignment.
+The proxy preserves the original HTTP Host. The portal verifies it and the
+browser Origin against the configured public origin before exchanging the
+login. The internal Next listener address is excluded from that decision.
+For local browser tests, set
+`NEXT_PUBLIC_DOCUMENT_FIREBASE_AUTH_EMULATOR_ORIGIN` to the loopback emulator
+origin and use a synthetic `demo-` project on `127.0.0.1`.
+
+Local Chromium acceptance used the built portal, the Firebase emulator's
+Google popup and the Gateway session authority backed by the Firestore
+emulator. An unapproved account received HTTP 403 without a session cookie.
+An approved account received HTTP 204 after session admission and Chromium
+stored the Secure, HttpOnly, SameSite=Lax host-only cookie. The Firebase
+browser credential was absent from local storage. Live Google login and
+the deployed document authority require separate environment proof.
+
 - Enable Google in **Authentication > Sign-in method** and select
   `cto@antifraud.services` as the project support email.
 - Authorize the generated Firebase domains, `localhost` and all four portal
