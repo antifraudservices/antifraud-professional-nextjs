@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Accept a same-origin document session exchange through the configured server authority.
+
 - Pin the published Antifraud Node SDK 0.14.0 after local browser verification
   of original invoice and receipt downloads, document intake and access revocation.
 

@@ -259,6 +259,12 @@ The deployment configures `ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN`,
 `ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN` and
 `ANTIFRAUD_DOCUMENT_SESSION_MODULE`. The module is a server-owned
 absolute CommonJS path exporting `resolveDocumentSession(cookie)`.
+For Firebase login, the same module exports `exchangeDocumentPortalSession(request)`.
+The browser sends its freshly acquired Firebase ID token to the portal's
+`POST /api/documents/session` with an Authorization bearer header. The
+server verifies the login and current document assignment before issuing
+a secure cookie scoped to that portal host. Gateway document requests
+continue through the registered encrypted Communication SDK.
 It verifies the opaque browser session and returns a Gateway access
 token with the necessary register and own-read scope, or no session.
 The deployed invoice route also requires `resolveInvoiceCommunication`.
