@@ -3,7 +3,8 @@
 // 2. Verify the signed PDF and XML and download their exact originals and the payment receipt. The registered profile uses version-pinned downloads for both originals.
 // 3. Open a separate browser context for a foreign tenant, verify its index excludes the invoice and deny a copied download URL.
 // 4. Under the registered upload profile, file the PDF and XML and download the exact indexed originals. A provider link returns only the exact previewed original.
-// 5. Withdraw the buyer's portal session and deny the index and existing download URL without changing the persisted receipt.
+// 5. Share the exact invoice with the enrolled ERP recipient and prove its original is denied after withdrawal.
+// 6. Withdraw the buyer's portal session and deny the index and existing download URL without changing the persisted receipt.
 // Authorization: the browser never receives a Gateway token or checkout receipt hash. The BFF resolves the request's current session.
 // Persistence: signed invoice proof and receipt data come from the configured Gateway and its protected store.
 import assert from 'node:assert/strict'
@@ -20,7 +21,7 @@ import {pathToFileURL} from 'node:url'
 const input = []
 for await (const chunk of process.stdin) input.push(chunk)
 const {gatewayOrigin, artifactId, ublArtifactId, pdfBytes, ublBytes, expectedBytes, buyerToken, foreignToken,
-  custodyOrigin, custodyKey, manualUploads = [], providerInvoice} = JSON.parse(Buffer.concat(input).toString())
+  custodyOrigin, custodyKey, manualUploads = [], providerInvoice, accountingRecipient} = JSON.parse(Buffer.concat(input).toString())
 const gateway = new URL(gatewayOrigin)
 assert.equal(gateway.hostname, '127.0.0.1')
 assert.equal(gateway.protocol, custodyOrigin ? 'https:' : 'http:')
@@ -61,6 +62,8 @@ try {
     exports.resolveDocumentSession = async cookie => {
       if (cookie === 'checkout=buyer' && !existsSync(process.env.TEST_CHECKOUT_WITHDRAWAL)) {
         return {gatewayAccessToken: process.env.TEST_CHECKOUT_BUYER,
+          ...(process.env.TEST_CHECKOUT_ACCOUNTANT ? {documentRecipients: [
+            {reference: process.env.TEST_CHECKOUT_ACCOUNTANT, label: 'Sandbox accountant'}]} : {}),
           ...(process.env.TEST_CHECKOUT_PROVIDER ? {documentProviders: [{reference: process.env.TEST_CHECKOUT_PROVIDER, label:'Sandbox provider'}]} : {})}
       }
       if (cookie === 'checkout=foreign') return {gatewayAccessToken: process.env.TEST_CHECKOUT_FOREIGN}
@@ -85,6 +88,7 @@ try {
       ANTIFRAUD_DOCUMENT_SESSION_MODULE: authority, ANTIFRAUD_DOCUMENT_LOOPBACK_TEST: 'true',
       ...(custodyOrigin ? {TEST_CHECKOUT_CUSTODY_ORIGIN: custodyOrigin, TEST_CHECKOUT_CUSTODY_KEY: custodyKey} : {}),
       ...(providerInvoice ? {TEST_CHECKOUT_PROVIDER: providerInvoice.providerReference} : {}),
+      ...(accountingRecipient ? {TEST_CHECKOUT_ACCOUNTANT: accountingRecipient} : {}),
       TEST_CHECKOUT_BUYER: buyerToken, TEST_CHECKOUT_FOREIGN: foreignToken, TEST_CHECKOUT_WITHDRAWAL: revocation},
   })
   const initial = await waitForPortal(origin)
@@ -158,6 +162,37 @@ try {
     assert.equal(entry.origin, 'linked')
     const row = buyer.getByRole('listitem').filter({hasText: providerInvoice.artifactId})
     await downloadOriginal(row.getByRole('link', {name: 'Download PDF invoice'}), providerInvoice.original)
+  }
+  if (accountingRecipient) {
+    await row.getByRole('button', {name: 'Manage access', exact: true}).click()
+    const access = buyer.getByRole('region', {name: 'Accounting access'})
+    await access.getByLabel('Accounting connection', {exact: true}).selectOption(accountingRecipient)
+    const respondTo = action => buyer.waitForResponse(response => new URL(response.url()).pathname === '/api/documents/intake'
+      && response.request().method() === 'POST' && response.request().postDataJSON()?.action === action)
+    const shared = respondTo('share')
+    await access.getByRole('button', {name: 'Share invoice', exact: true}).click()
+    assert.equal((await shared).status(), 201)
+    await access.getByRole('status').getByText('Invoice shared.', {exact: true}).waitFor()
+    const listing = await buyer.evaluate(async id => {
+      const response = await fetch('/api/documents/intake?shareFor=' + encodeURIComponent(id), {cache: 'no-store'})
+      return {status: response.status, ...await response.json()}
+    }, artifactId)
+    assert.equal(listing.status, 200)
+    assert.equal(listing.entries.length, 1)
+    const [disclosure] = listing.entries
+    assert.equal(disclosure.artifactId, artifactId)
+    assert.equal(disclosure.recipientLabel, 'Sandbox accountant')
+    const checkRecipient = async withdrawn => {
+      const proof = await fetch(custodyOrigin + '/check-grant', {method: 'POST',
+        headers: {authorization: 'Bearer ' + custodyKey}, body: JSON.stringify({id: disclosure.id, withdrawn})})
+      assert.equal(proof.status, 204)
+    }
+    await checkRecipient(false)
+    const revoked = respondTo('revoke')
+    await access.getByRole('button', {name: 'Withdraw access', exact: true}).click()
+    assert.equal((await revoked).status(), 204)
+    await access.getByText('No active access grants.', {exact: true}).waitFor()
+    await checkRecipient(true)
   }
   const fetchReceipt = (page, target) => page.evaluate(async path => {
     const response = await fetch(path, {cache: 'no-store'})
