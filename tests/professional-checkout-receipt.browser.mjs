@@ -2,7 +2,7 @@
 // 1. Open the real Professional Documents workspace as the synthetic buyer and list invoices from its Gateway index.
 // 2. Verify the signed PDF and XML and download their exact originals and the payment receipt. The registered profile uses version-pinned downloads for both originals.
 // 3. Open a separate browser context for a foreign tenant, verify its index excludes the invoice and deny a copied download URL.
-// 4. Under the registered upload profile, file the PDF and XML and download the exact indexed originals.
+// 4. Under the registered upload profile, file the PDF and XML and download the exact indexed originals. A provider link returns only the exact previewed original.
 // 5. Withdraw the buyer's portal session and deny the index and existing download URL without changing the persisted receipt.
 // Authorization: the browser never receives a Gateway token or checkout receipt hash. The BFF resolves the request's current session.
 // Persistence: signed invoice proof and receipt data come from the configured Gateway and its protected store.
@@ -20,7 +20,7 @@ import {pathToFileURL} from 'node:url'
 const input = []
 for await (const chunk of process.stdin) input.push(chunk)
 const {gatewayOrigin, artifactId, ublArtifactId, pdfBytes, ublBytes, expectedBytes, buyerToken, foreignToken,
-  custodyOrigin, custodyKey, manualUploads = []} = JSON.parse(Buffer.concat(input).toString())
+  custodyOrigin, custodyKey, manualUploads = [], providerInvoice} = JSON.parse(Buffer.concat(input).toString())
 const gateway = new URL(gatewayOrigin)
 assert.equal(gateway.hostname, '127.0.0.1')
 assert.equal(gateway.protocol, custodyOrigin ? 'https:' : 'http:')
@@ -60,7 +60,8 @@ try {
     const { existsSync } = require('node:fs')
     exports.resolveDocumentSession = async cookie => {
       if (cookie === 'checkout=buyer' && !existsSync(process.env.TEST_CHECKOUT_WITHDRAWAL)) {
-        return {gatewayAccessToken: process.env.TEST_CHECKOUT_BUYER}
+        return {gatewayAccessToken: process.env.TEST_CHECKOUT_BUYER,
+          ...(process.env.TEST_CHECKOUT_PROVIDER ? {documentProviders: [{reference: process.env.TEST_CHECKOUT_PROVIDER, label:'Sandbox provider'}]} : {})}
       }
       if (cookie === 'checkout=foreign') return {gatewayAccessToken: process.env.TEST_CHECKOUT_FOREIGN}
     }
@@ -83,6 +84,7 @@ try {
       ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN: origin, ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN: gatewayEndpoint,
       ANTIFRAUD_DOCUMENT_SESSION_MODULE: authority, ANTIFRAUD_DOCUMENT_LOOPBACK_TEST: 'true',
       ...(custodyOrigin ? {TEST_CHECKOUT_CUSTODY_ORIGIN: custodyOrigin, TEST_CHECKOUT_CUSTODY_KEY: custodyKey} : {}),
+      ...(providerInvoice ? {TEST_CHECKOUT_PROVIDER: providerInvoice.providerReference} : {}),
       TEST_CHECKOUT_BUYER: buyerToken, TEST_CHECKOUT_FOREIGN: foreignToken, TEST_CHECKOUT_WITHDRAWAL: revocation},
   })
   const initial = await waitForPortal(origin)
@@ -142,12 +144,27 @@ try {
     const link = row.getByRole('link', {name: mediaType === 'application/pdf' ? 'Download PDF invoice' : 'Download XML invoice'})
     assert.equal(await downloadOriginal(link, original), mediaType === 'application/pdf' ? 'invoice.pdf' : 'invoice.xml')
   }
+  if (providerInvoice) {
+    await buyer.getByRole('button', {name: 'Link a provider invoice', exact: true}).click()
+    await buyer.getByLabel('Provider connection', {exact: true}).selectOption(providerInvoice.providerReference)
+    await buyer.getByLabel('Provider invoice reference', {exact: true}).fill(providerInvoice.documentReference)
+    const filed = buyer.waitForResponse(response => new URL(response.url()).pathname === '/api/documents/intake'
+      && response.request().method() === 'POST')
+    await buyer.getByRole('button', {name: 'Save linked invoice', exact: true}).click()
+    const response = await filed
+    assert.equal(response.status(), 201)
+    const {entry} = await response.json()
+    assert.equal(entry.artifactId, providerInvoice.artifactId)
+    assert.equal(entry.origin, 'linked')
+    const row = buyer.getByRole('listitem').filter({hasText: providerInvoice.artifactId})
+    await downloadOriginal(row.getByRole('link', {name: 'Download PDF invoice'}), providerInvoice.original)
+  }
   const fetchReceipt = (page, target) => page.evaluate(async path => {
     const response = await fetch(path, {cache: 'no-store'})
     return {status: response.status, disposition: response.headers.get('content-disposition')}
   }, target)
   const {page: foreign, entries: foreignEntries} = await open('foreign')
-  const buyerOriginals = [artifactId, ublArtifactId, ...manualUploads.map(upload => upload.artifactId)]
+  const buyerOriginals = [artifactId, ublArtifactId, ...manualUploads.map(upload => upload.artifactId), providerInvoice?.artifactId]
   assert.ok(foreignEntries.every(entry => !buyerOriginals.includes(entry.artifactId)))
   assert.deepEqual(await fetchReceipt(foreign, href), {status: 404, disposition: null})
   for (const upload of manualUploads) {

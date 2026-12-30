@@ -395,3 +395,17 @@ it('withholds a registered manual upload when the current session has no custody
   expect(resolveInvoiceCommunication).toHaveBeenCalledWith('session=opaque', session)
   expect(fetch).not.toHaveBeenCalled()
 })
+
+
+it('never submits a provider invoice reference without the configured registered custody', async () => {
+  const provider = {reference: 'provider:authorized', label: 'Provider'}
+  const resolveInvoiceCommunication = vi.fn(async () => undefined)
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch,
+    resolveSession: async () => ({...responseStatus(), documentProviders: [provider]}), resolveInvoiceCommunication})
+  const linked = await route(upload({'content-type': 'application/json'},
+    JSON.stringify({providerReference: provider.reference, documentReference: 'invoice:42'})))
+  expect(linked.status).toBe(404)
+  expect(resolveInvoiceCommunication).toHaveBeenCalledWith('session=opaque', session)
+  expect(fetch).not.toHaveBeenCalled()
+})

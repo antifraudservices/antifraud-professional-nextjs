@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- File provider invoice links against a previewed exact version through registered session custody.
+
 - Download the exact indexed invoice original through registered encrypted Communications, including originals that have no issuer proof.
 
 - File manual invoice originals through the encrypted SDK whenever the portal uses registered session custody.

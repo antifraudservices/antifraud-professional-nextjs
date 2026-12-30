@@ -1,4 +1,4 @@
-import {AntifraudGatewayClient, invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, readProofDownloadQuery, uploadInvoiceOriginal, serveRegisteredIndexedInvoiceRead, type RegisteredInvoiceCommunication} from 'antifraud-sdk-node-ts'
+import {AntifraudGatewayClient, invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, readProofDownloadQuery, uploadInvoiceOriginal, serveRegisteredIndexedInvoiceLink, serveRegisteredIndexedInvoiceRead, type RegisteredInvoiceCommunication} from 'antifraud-sdk-node-ts'
 
 type DocumentConnection = Readonly<{reference: string; label: string}>
 type SettlementSelection = Readonly<{invoiceReference: string; invoiceVersion: string}>
@@ -70,13 +70,14 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
       (config.fetch ?? fetch)(url, {...init, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(12_000)})
     const {gatewayAccessToken: accessToken} = session
     const url = new URL(request.url)
+    const resolver = config.resolveInvoiceCommunication
+    const refresh = () => config.resolveSession(cookie)
+    const custody = resolver ? {
+      gatewayEndpoint: endpoint.origin, session, refreshSession: refresh, fetch: upstream,
+      resolveInvoiceCommunication: () => resolver(cookie, accessToken), allowLoopbackTest: config.allowLoopbackTest === true,
+    } : undefined
     if (reading) {
-      const resolver = config.resolveInvoiceCommunication
-      const refresh = () => config.resolveSession(cookie)
-      const registered = resolver && ((query: URLSearchParams) => serveRegisteredIndexedInvoiceRead(query, {
-        gatewayEndpoint: endpoint.origin, session, refreshSession: refresh, fetch: upstream,
-        resolveInvoiceCommunication: () => resolver(cookie, accessToken), allowLoopbackTest: config.allowLoopbackTest === true,
-      }))
+      const registered = custody && ((query: URLSearchParams) => serveRegisteredIndexedInvoiceRead(query, custody))
       if (registered && ['verifyFor', 'verifiedOriginalFor', 'checkoutReceiptFor'].some(name => url.searchParams.has(name))) {
         return registered(url.searchParams)
       }
@@ -102,7 +103,7 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
     const mediaType = request.headers.get('content-type') ?? ''
     if (mediaType === 'application/json') {
       if (url.search) return reply({error: 'Invalid provider invoice reference.'}, 400)
-      return submitInvoiceIntent(request, session, endpoint, upstream)
+      return submitInvoiceIntent(request, session, endpoint, upstream, custody)
     }
     const format = media.get(mediaType)
     if (!format) return reply({error: 'Choose a PDF or XML invoice.'}, 415)
@@ -113,13 +114,12 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
       return reply({error: 'Choose a PDF or XML invoice.'}, 415)
     }
 
-    const resolver = config.resolveInvoiceCommunication
     const result = await uploadInvoiceOriginal({bytes, mediaType, extension: format.extension}, {
       baseUrl: endpoint.origin, bearerCredential: async () => accessToken, fetch: upstream,
       allowLocalTestEndpoint: config.allowLoopbackTest === true,
-    }, resolver ? {
-      resolveInvoiceCommunication: () => resolver(cookie, accessToken),
-      isCurrent: async () => (await config.resolveSession(cookie))?.gatewayAccessToken === accessToken,
+    }, custody ? {
+      resolveInvoiceCommunication: custody.resolveInvoiceCommunication,
+      isCurrent: async () => (await refresh())?.gatewayAccessToken === accessToken,
     } : undefined)
     return reply(result.body, result.status)
   }
@@ -136,7 +136,9 @@ function eligibleConnections(choices: readonly DocumentConnection[] | undefined)
   return [...providers.values()]
 }
 
-async function submitInvoiceIntent(request: Request, session: DocumentSession, endpoint: URL, upstream: typeof fetch): Promise<Response> {
+async function submitInvoiceIntent(request: Request, session: DocumentSession, endpoint: URL, upstream: typeof fetch,
+  custody?: Parameters<typeof serveRegisteredIndexedInvoiceLink>[1],
+): Promise<Response> {
   const maxLinkRequestBytes = 2048
   if (Number(request.headers.get('content-length')) > maxLinkRequestBytes) return reply({error: 'Invalid provider invoice reference.'}, 400)
   const bytes = await readBoundedBody(request, maxLinkRequestBytes)
@@ -159,6 +161,7 @@ async function submitInvoiceIntent(request: Request, session: DocumentSession, e
   if (!eligibleConnections(session.documentProviders).some(provider => provider.reference === providerReference)) {
     return reply({error: 'This provider connection is unavailable.'}, 403)
   }
+  if (custody) return serveRegisteredIndexedInvoiceLink({providerReference, documentReference}, custody)
   try {
     const response = await upstream(new URL(invoiceAPI, endpoint), {
       method: 'POST',
