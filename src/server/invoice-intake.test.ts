@@ -1,5 +1,5 @@
 // Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success. Printable annex downloads preserve the supported paper choice and reject invalid combinations. Checkout receipts bind the selected signed invoice version and must survive a portal session recheck.
-// Registered proof reads, index reads, manual uploads and invoice sharing fail closed when session custody is unavailable.
+// Registered proof reads, index reads, printable annex downloads, manual uploads and invoice sharing fail closed when session custody is unavailable.
 // @vitest-environment node
 import {createHash} from 'node:crypto'
 import {describe, expect, it, vi} from 'vitest'
@@ -424,5 +424,26 @@ it('keeps invoice sharing off direct Gateway routes when registered custody is u
     {headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'}}))).status).toBe(404)
   expect((await post({action: 'revoke', artifactId, disclosureId})).status).toBe(404)
   expect(resolveInvoiceCommunication).toHaveBeenCalledTimes(3)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+
+it('never uses a direct Gateway route for a registered printable invoice annex or companion package', async () => {
+  const {buildSha3_384EvidenceContentIdFromDigest} = await import('antifraud-data-utils-ts')
+  const artifactId = buildSha3_384EvidenceContentIdFromDigest(createHash('sha3-384').update(bytes).digest())
+  const version = buildSha3_384EvidenceContentIdFromDigest(createHash('sha3-384').update('verified-version').digest())
+  const resolveInvoiceCommunication = vi.fn(async () => undefined)
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch,
+    resolveSession: async () => responseStatus(), resolveInvoiceCommunication})
+  const get = (query: string) => route(new Request(portal + '/api/documents/intake?' + query,
+    {headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'}}))
+  const query = 'offlineFor=' + artifactId + '&format=proof-annex'
+  expect((await get(query + '&version=' + version + '&paper=letter')).status).toBe(404)
+  expect((await get(query)).status).toBe(400)
+  expect((await get(query + '&version=' + version + '&version=' + version)).status).toBe(400)
+  expect((await get('offlineFor=' + artifactId + '&version=' + version)).status).toBe(404)
+  expect((await get('offlineFor=' + artifactId)).status).toBe(400)
+  expect(resolveInvoiceCommunication).toHaveBeenCalledTimes(2)
   expect(fetch).not.toHaveBeenCalled()
 })

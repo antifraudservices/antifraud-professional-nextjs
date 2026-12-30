@@ -70,7 +70,9 @@ export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
     }
   }
 
+  const offlineVersion = result?.status === 'verified' && result.verifiedOriginalAvailable ? result.manifestVersion : undefined
   const offlineHref = '/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId)
+    + (offlineVersion ? '&version=' + encodeURIComponent(offlineVersion) : '')
   const annexHref = offlineHref + '&format=proof-annex'
 
   return <>
