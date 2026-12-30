@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Download both paper sizes of the printable invoice annex through the registered encrypted SDK, pinned to the verified invoice version.
+
 - Pin published Antifraud Node SDK 0.12.0 after the local registered invoice browser and ERPNext acceptance run.
 
 - Manage access to exact invoice originals through the registered encrypted SDK when the portal uses registered custody.
