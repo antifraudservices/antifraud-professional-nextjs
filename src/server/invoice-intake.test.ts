@@ -1,5 +1,5 @@
 // Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success. Printable annex downloads preserve the supported paper choice and reject invalid combinations. Checkout receipts bind the selected signed invoice version and must survive a portal session recheck.
-// Registered proof and index reads fail closed when session custody is unavailable.
+// Registered proof reads, index reads and manual uploads fail closed when session custody is unavailable.
 // @vitest-environment node
 import {createHash} from 'node:crypto'
 import {describe, expect, it, vi} from 'vitest'
@@ -380,6 +380,18 @@ it('never falls back to direct Gateway GET when the registered invoice custody i
     }))
     expect(response.status).toBe(404)
   }
+  expect(resolveInvoiceCommunication).toHaveBeenCalledWith('session=opaque', session)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+
+it('withholds a registered manual upload when the current session has no custody', async () => {
+  const resolveInvoiceCommunication = vi.fn(async () => undefined)
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch,
+    resolveSession: async () => responseStatus(), resolveInvoiceCommunication})
+  const result = await route(upload())
+  expect(result.status).toBe(404)
   expect(resolveInvoiceCommunication).toHaveBeenCalledWith('session=opaque', session)
   expect(fetch).not.toHaveBeenCalled()
 })

@@ -2,7 +2,8 @@
 // 1. Open the real Professional Documents workspace as the synthetic buyer and list invoices from its Gateway index.
 // 2. Verify the signed PDF and XML and download their exact originals and the payment receipt. The registered profile uses version-pinned downloads for both originals.
 // 3. Open a separate browser context for a foreign tenant, verify its index excludes the invoice and deny a copied download URL.
-// 4. Withdraw the buyer's portal session and deny the index and existing download URL without changing the persisted receipt.
+// 4. Under the registered upload profile, file the PDF and XML with the real form and check their exact index identifiers.
+// 5. Withdraw the buyer's portal session and deny the index and existing download URL without changing the persisted receipt.
 // Authorization: the browser never receives a Gateway token or checkout receipt hash. The BFF resolves the request's current session.
 // Persistence: signed invoice proof and receipt data come from the configured Gateway and its protected store.
 import assert from 'node:assert/strict'
@@ -18,7 +19,8 @@ import {pathToFileURL} from 'node:url'
 
 const input = []
 for await (const chunk of process.stdin) input.push(chunk)
-const {gatewayOrigin, artifactId, ublArtifactId, pdfBytes, ublBytes, expectedBytes, buyerToken, foreignToken, custodyOrigin, custodyKey} = JSON.parse(Buffer.concat(input).toString())
+const {gatewayOrigin, artifactId, ublArtifactId, pdfBytes, ublBytes, expectedBytes, buyerToken, foreignToken,
+  custodyOrigin, custodyKey, manualUploads = []} = JSON.parse(Buffer.concat(input).toString())
 const gateway = new URL(gatewayOrigin)
 assert.equal(gateway.hostname, '127.0.0.1')
 assert.equal(gateway.protocol, custodyOrigin ? 'https:' : 'http:')
@@ -127,12 +129,24 @@ try {
   const href = await link.getAttribute('href')
   assert.ok(href)
   assert.equal(await downloadOriginal(link, expectedBytes), 'checkout-receipt.json')
+  for (const {name, mediaType, original, artifactId: expectedId} of manualUploads) {
+    const file = Buffer.from(original, 'base64')
+    await buyer.getByLabel('Invoice file', {exact: true}).setInputFiles({name, mimeType: mediaType, buffer: file})
+    const uploaded = buyer.waitForResponse(response => new URL(response.url()).pathname === '/api/documents/intake'
+      && response.request().method() === 'POST')
+    await buyer.getByRole('button', {name: 'Add invoice', exact: true}).click()
+    const response = await uploaded
+    assert.equal(response.status(), 201)
+    assert.deepEqual(await response.json(), {artifactId: expectedId, fileSize: file.byteLength})
+    await buyer.getByRole('listitem').filter({hasText: expectedId}).waitFor()
+  }
   const fetchReceipt = (page, target) => page.evaluate(async path => {
     const response = await fetch(path, {cache: 'no-store'})
     return {status: response.status, disposition: response.headers.get('content-disposition')}
   }, target)
   const {page: foreign, entries: foreignEntries} = await open('foreign')
-  assert.ok(foreignEntries.every(entry => entry.artifactId !== artifactId && entry.artifactId !== ublArtifactId))
+  const buyerOriginals = [artifactId, ublArtifactId, ...manualUploads.map(upload => upload.artifactId)]
+  assert.ok(foreignEntries.every(entry => !buyerOriginals.includes(entry.artifactId)))
   assert.deepEqual(await fetchReceipt(foreign, href), {status: 404, disposition: null})
   await writeFile(revocation, '', {mode: 0o600})
   assert.deepEqual(await fetchReceipt(buyer, href), {status: 401, disposition: null})

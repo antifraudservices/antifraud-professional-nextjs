@@ -113,9 +113,14 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
       return reply({error: 'Choose a PDF or XML invoice.'}, 415)
     }
 
+    const resolver = config.resolveInvoiceCommunication
     const result = await uploadInvoiceOriginal({bytes, mediaType, extension: format.extension}, {
       baseUrl: endpoint.origin, bearerCredential: async () => accessToken, fetch: upstream,
-    })
+      allowLocalTestEndpoint: config.allowLoopbackTest === true,
+    }, resolver ? {
+      resolveInvoiceCommunication: () => resolver(cookie, accessToken),
+      isCurrent: async () => (await config.resolveSession(cookie))?.gatewayAccessToken === accessToken,
+    } : undefined)
     return reply(result.body, result.status)
   }
 }
