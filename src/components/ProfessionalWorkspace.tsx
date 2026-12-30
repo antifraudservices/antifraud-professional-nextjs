@@ -39,6 +39,7 @@ const sectionActions = createDocumentSectionPortalClient((input, init) => fetch(
 
 export function ProfessionalWorkspace({environment, profile}: Readonly<{environment: Environment; profile: ProfessionalPortalProfile}>) {
   const [view, setView] = useState<View>('home')
+  const [documentSessionGeneration, setDocumentSessionGeneration] = useState(0)
   const [workView, setWorkView] = useState<WorkView>('evidence')
   const [trustDraft, setTrustDraft] = useState<TrustVerificationKind | null>(null)
   const [status, setStatus] = useState('Ready. No authoritative operation has been requested.')
@@ -88,7 +89,17 @@ export function ProfessionalWorkspace({environment, profile}: Readonly<{environm
     {view === 'clients' ? <NeutralWorkspace title="Clients" description="Manage authorized client organizations, contacts and subject records. A directory relationship never grants evidence access."/> : null}
     {view === 'scheduling' ? <NeutralWorkspace title="Scheduling" description="Manage availability, appointments, assigned professionals and service locations through the shared scheduling contract."/> : null}
     {view === 'catalog' ? <CatalogManagementWorkspace onOpen={kind => setStatus(`${kind} management requires the shared catalog BFF adapter.`)}/> : null}
-    {view === 'documents' ? <NeutralWorkspace title="Documents" description="Add an original PDF or XML supplier invoice."><DocumentSignIn/><InvoiceIntakeForm/><DocumentSectionPanel actions={sectionActions}/><FulfillmentApprovalPanel actions={fulfillment}/><InvoiceIssuancePanel actions={invoiceIssuance}/><AgreementApprovalWorkspace/><EducationBookletWorkspace/></NeutralWorkspace> : null}
+    {view === 'documents' ? <NeutralWorkspace title="Documents" description="Add an original PDF or XML supplier invoice.">
+      <DocumentSignIn onSessionEnded={() => setDocumentSessionGeneration(previous => previous + 1)}/>
+      <div key={documentSessionGeneration}>
+        <InvoiceIntakeForm/>
+        <DocumentSectionPanel actions={sectionActions}/>
+        <FulfillmentApprovalPanel actions={fulfillment}/>
+        <InvoiceIssuancePanel actions={invoiceIssuance}/>
+        <AgreementApprovalWorkspace/>
+        <EducationBookletWorkspace/>
+      </div>
+    </NeutralWorkspace> : null}
     {view === 'communications' ? <NeutralWorkspace title="Communications" description="Manage secure, purpose-bound conversations attached to an authorized client, task or service context."/> : null}
     {view === 'trust' ? <><TrustVerificationWorkspace requests={[]} onSelect={kind => {setTrustDraft(kind); setStatus('Trust request not submitted: an authoritative provider adapter is required.')}}/>{trustDraft ? <div className="professional-trust-draft" role="note">Draft: {trustDraft.replaceAll('-', ' ')}. No result has been asserted.</div> : null}</> : null}
     {view === 'work' ? <section className="professional-workspace"><header><h1>Work</h1><p>Evidence, assigned tasks and decisions for the active organization.</p><div className="work-tabs"><button type="button" aria-current={workView === 'evidence' ? 'page' : undefined} onClick={() => setWorkView('evidence')}>Evidence task</button><button type="button" aria-current={workView === 'inbox' ? 'page' : undefined} onClick={() => setWorkView('inbox')}>Issuer inbox</button><button type="button" aria-current={workView === 'tasks' ? 'page' : undefined} onClick={() => setWorkView('tasks')}>Tasks</button></div></header>

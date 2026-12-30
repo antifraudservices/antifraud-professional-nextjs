@@ -24,6 +24,10 @@ const publicConfig: SignInConfig = {
 }
 
 const unavailable = 'Document sign-in is temporarily unavailable.'
+const endUnavailable = 'Could not end the document session. Try again.'
+const postOptions = {
+  method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+} as const
 let documentAuth: Auth | undefined
 
 function getDocumentAuth(config: SignInConfig) {
@@ -41,34 +45,44 @@ function getDocumentAuth(config: SignInConfig) {
   return auth
 }
 
-export function DocumentSignIn({config = publicConfig}: Readonly<{config?: SignInConfig}>) {
+export function DocumentSignIn({config = publicConfig, onSessionEnded}: Readonly<{
+  config?: SignInConfig
+  onSessionEnded?: () => void
+}>) {
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   if (!config.apiKey || !config.authDomain || !config.appId || !config.projectId) return null
 
-  async function startSession() {
+  async function updateSession(action: 'start' | 'end') {
     if (pending.current) return
     pending.current = true
     setBusy(true)
     setMessage('')
     let auth: Auth | undefined
     try {
-      auth = getDocumentAuth(config)
-      const {user} = await signInWithPopup(auth, new GoogleAuthProvider())
-      const token = await user.getIdToken()
+      if (action === 'start') auth = getDocumentAuth(config)
+      const login = auth && await signInWithPopup(auth, new GoogleAuthProvider())
+      const ended = await fetch('/api/documents/session/end', postOptions)
+      if (ended.status !== 204) {
+        setMessage(endUnavailable)
+        return
+      }
+      onSessionEnded?.()
+      if (!login) {
+        setMessage('Document session ended.')
+        return
+      }
+      const token = await login.user.getIdToken()
       const response = await fetch('/api/documents/session', {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        redirect: 'error',
+        ...postOptions,
         headers: {Authorization: 'Bearer ' + token},
       })
       if (response.status === 204) setMessage('Document session started.')
       else if (response.status === 403) setMessage('This account does not have document access.')
       else setMessage(unavailable)
     } catch {
-      setMessage(unavailable)
+      setMessage(action === 'end' ? endUnavailable : unavailable)
     } finally {
       await (auth && signOut(auth).catch(() => undefined))
       pending.current = false
@@ -77,7 +91,8 @@ export function DocumentSignIn({config = publicConfig}: Readonly<{config?: SignI
   }
 
   return <div>
-    <button type="button" onClick={startSession} disabled={busy}>Sign in with Google</button>
-    <p role="status">{busy ? 'Signing in…' : message}</p>
+    <button type="button" onClick={() => updateSession('start')} disabled={busy}>Sign in with Google</button>{' '}
+    <button type="button" onClick={() => updateSession('end')} disabled={busy}>Sign out of documents</button>
+    <p role="status">{busy ? 'Updating document session…' : message}</p>
   </div>
 }
