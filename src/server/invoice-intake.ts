@@ -92,7 +92,7 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
       if (url.search === '?providers=1') return reply({providers: eligibleConnections(session.documentProviders)}, 200)
       if (url.search === '?accountants=1') return reply({recipients: eligibleConnections(session.documentRecipients)}, 200)
       if (url.searchParams.has('offlineFor')) {
-        return registered && url.searchParams.get('format') === 'proof-annex'
+        return registered
           ? registered(url.searchParams) : downloadOfflineInvoice(url, endpoint, accessToken, upstream)
       }
       if (url.searchParams.has('verifyFor')) return readInvoiceProof(url, endpoint, accessToken, upstream, openCheckout, refresh)

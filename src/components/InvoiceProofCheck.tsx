@@ -70,9 +70,10 @@ export function InvoiceProofCheck({artifactId}: {artifactId: string}) {
     }
   }
 
+  const offlineVersion = result?.status === 'verified' && result.verifiedOriginalAvailable ? result.manifestVersion : undefined
   const offlineHref = '/api/documents/intake?offlineFor=' + encodeURIComponent(artifactId)
-  const annexVersion = result?.status === 'verified' && result.verifiedOriginalAvailable ? result.manifestVersion : undefined
-  const annexHref = offlineHref + '&format=proof-annex' + (annexVersion ? '&version=' + encodeURIComponent(annexVersion) : '')
+    + (offlineVersion ? '&version=' + encodeURIComponent(offlineVersion) : '')
+  const annexHref = offlineHref + '&format=proof-annex'
 
   return <>
     <button type="button" disabled={busy || settlementStatus === 'loading'} onClick={() => void checkProof()}>Check issuer proof</button>

@@ -428,7 +428,7 @@ it('keeps invoice sharing off direct Gateway routes when registered custody is u
 })
 
 
-it('never uses a direct Gateway route for a registered printable invoice annex', async () => {
+it('never uses a direct Gateway route for a registered printable invoice annex or companion package', async () => {
   const {buildSha3_384EvidenceContentIdFromDigest} = await import('antifraud-data-utils-ts')
   const artifactId = buildSha3_384EvidenceContentIdFromDigest(createHash('sha3-384').update(bytes).digest())
   const version = buildSha3_384EvidenceContentIdFromDigest(createHash('sha3-384').update('verified-version').digest())
@@ -442,6 +442,8 @@ it('never uses a direct Gateway route for a registered printable invoice annex',
   expect((await get(query + '&version=' + version + '&paper=letter')).status).toBe(404)
   expect((await get(query)).status).toBe(400)
   expect((await get(query + '&version=' + version + '&version=' + version)).status).toBe(400)
-  expect(resolveInvoiceCommunication).toHaveBeenCalledTimes(1)
+  expect((await get('offlineFor=' + artifactId + '&version=' + version)).status).toBe(404)
+  expect((await get('offlineFor=' + artifactId)).status).toBe(400)
+  expect(resolveInvoiceCommunication).toHaveBeenCalledTimes(2)
   expect(fetch).not.toHaveBeenCalled()
 })

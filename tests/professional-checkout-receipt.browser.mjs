@@ -4,7 +4,7 @@
 // 3. Open a separate browser context for a foreign tenant, verify its index excludes the invoice and deny a copied download URL.
 // 4. Under the registered upload profile, file the PDF and XML and download the exact indexed originals. A provider link returns only the exact previewed original.
 // 5. Share the exact invoice with the enrolled ERP recipient and prove its original is denied after withdrawal.
-// 6. Download exact A4 and US Letter annexes selected from the verified version. Deny a substituted version and foreign holder.
+// 6. Download exact A4 and US Letter annexes selected from the verified version. Deny a substituted version and foreign holder. Recover the exact saved proof and originals in the matching companion package.
 // 7. Withdraw the buyer's portal session and deny the index and existing download URL without changing the persisted receipt.
 // Authorization: the browser never receives a Gateway token or checkout receipt hash. The BFF resolves the request's current session.
 // Persistence: signed invoice proof and receipt data come from the configured Gateway and its protected store.
@@ -22,7 +22,7 @@ import {pathToFileURL} from 'node:url'
 const input = []
 for await (const chunk of process.stdin) input.push(chunk)
 const {gatewayOrigin, artifactId, ublArtifactId, pdfBytes, ublBytes, expectedBytes, buyerToken, foreignToken,
-  custodyOrigin, custodyKey, manualUploads = [], providerInvoice, accountingRecipient, downloadableAnnexes} = JSON.parse(Buffer.concat(input).toString())
+  custodyOrigin, custodyKey, manualUploads = [], providerInvoice, accountingRecipient, downloadableAnnexes, downloadablePackage} = JSON.parse(Buffer.concat(input).toString())
 const gateway = new URL(gatewayOrigin)
 assert.equal(gateway.hostname, '127.0.0.1')
 assert.equal(gateway.protocol, custodyOrigin ? 'https:' : 'http:')
@@ -199,7 +199,7 @@ try {
     const response = await fetch(path, {cache: 'no-store'})
     return {status: response.status, disposition: response.headers.get('content-disposition')}
   }, target)
-  const annexTargets = []
+  const offlineTargets = []
   if (downloadableAnnexes) {
     for (const [paper, label] of [['a4', 'A4'], ['letter', 'US Letter']]) {
       const link = row.getByRole('link', {name: 'Download printable signature annex (' + label + ' PDF)', exact: true})
@@ -208,14 +208,26 @@ try {
       assert.equal(query.get('version'), downloadableAnnexes.version)
       assert.equal(query.get('paper') ?? 'a4', paper)
       assert.equal(await downloadOriginal(link, downloadableAnnexes[paper]), 'invoice-signature-annex.pdf')
-      annexTargets.push(target)
+      offlineTargets.push(target)
     }
-    const altered = new URL(annexTargets[0], origin)
+    const altered = new URL(offlineTargets[0], origin)
     altered.searchParams.set('version', downloadableAnnexes.wrongVersion)
     assert.deepEqual(await fetchReceipt(buyer, altered.pathname + altered.search), {status: 404, disposition: null})
   }
+  if (downloadablePackage) {
+    const link = row.getByRole('link', {name: 'Download offline package', exact: true})
+    const target = await link.getAttribute('href')
+    assert.equal(new URL(target, origin).searchParams.get('version'), downloadablePackage.version)
+    const [download] = await Promise.all([buyer.waitForEvent('download'), link.click()])
+    assert.equal(download.suggestedFilename(), 'invoice-offline.json')
+    const bundle = JSON.parse(await readFile(await download.path(), 'utf8'))
+    assert.equal(bundle.manifest, downloadablePackage.manifest)
+    assert.equal(bundle.proof, downloadablePackage.proof)
+    assert.deepEqual(bundle.originals, downloadablePackage.originals)
+    offlineTargets.push(target)
+  }
   const {page: foreign, entries: foreignEntries} = await open('foreign')
-  for (const target of annexTargets) {
+  for (const target of offlineTargets) {
     assert.deepEqual(await fetchReceipt(foreign, target), {status: 404, disposition: null})
   }
   const buyerOriginals = [artifactId, ublArtifactId, ...manualUploads.map(upload => upload.artifactId), providerInvoice?.artifactId]
@@ -226,7 +238,7 @@ try {
       {status: 404, disposition: null})
   }
   await writeFile(revocation, '', {mode: 0o600})
-  for (const target of annexTargets) {
+  for (const target of offlineTargets) {
     assert.deepEqual(await fetchReceipt(buyer, target), {status: 401, disposition: null})
   }
   assert.deepEqual(await fetchReceipt(buyer, href), {status: 401, disposition: null})
