@@ -1,9 +1,13 @@
 // Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success. Printable annex downloads preserve the supported paper choice and reject invalid combinations. Checkout receipts bind the selected signed invoice version and must survive a portal session recheck.
-// Registered proof reads, index reads, printable annex downloads, manual uploads and invoice sharing fail closed when session custody is unavailable.
+// Registered proof reads, index reads, printable annex downloads, manual uploads and invoice sharing fail closed when session custody is unavailable. The hosted browser route only accepts an authority that supports registered encrypted Communications.
 // @vitest-environment node
 import {createHash} from 'node:crypto'
+import {mkdtemp, rm, writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {describe, expect, it, vi} from 'vitest'
 import {createInvoiceIntakeRoute} from './invoice-intake'
+import {GET as listInvoices, POST as addInvoice} from '../app/api/documents/intake/route'
 
 const bytes = Buffer.from('%PDF-1.4\n%%EOF\n')
 const portal = 'https://portal.example.invalid'
@@ -12,6 +16,40 @@ const session = 'signed-opaque-test-session'
 const responseStatus = () => ({id: 'session:test', gatewayAccessToken: session})
 const upload = (headers = {}, body: BodyInit = new Uint8Array(bytes)) => new Request(portal + '/api/documents/intake', {
   method: 'POST', headers: {origin: portal, 'content-type': 'application/pdf', cookie: 'session=opaque', ...headers}, body,
+})
+
+describe('hosted invoice intake transport', () => {
+  it('requires a registered encrypted authority for both browser operations', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'invoice-session-contract-'))
+    const withoutTransport = join(directory, 'session.cjs')
+    const enrolled = join(directory, 'registered.cjs')
+    try {
+      const resolveSession = 'exports.resolveDocumentSession = async () => undefined;'
+      await writeFile(withoutTransport, resolveSession)
+      await writeFile(enrolled, resolveSession + 'exports.resolveInvoiceCommunication = async () => undefined;')
+      vi.stubEnv('NODE_ENV', 'production')
+      vi.stubEnv('ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN', portal)
+      vi.stubEnv('ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN', gateway)
+      vi.stubEnv('ANTIFRAUD_DOCUMENT_LOOPBACK_TEST', 'true')
+      const list = () => listInvoices(new Request(portal + '/api/documents/intake', {
+        headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'},
+      }))
+
+      vi.stubEnv('ANTIFRAUD_DOCUMENT_SESSION_MODULE', withoutTransport)
+      expect((await list()).status).toBe(503)
+      expect((await addInvoice(upload())).status).toBe(503)
+
+      vi.stubEnv('NODE_ENV', 'development')
+      expect((await list()).status).toBe(503)
+
+      vi.stubEnv('ANTIFRAUD_DOCUMENT_SESSION_MODULE', enrolled)
+      expect((await list()).status).toBe(401)
+      expect((await addInvoice(upload())).status).toBe(401)
+    } finally {
+      vi.unstubAllEnvs()
+      await rm(directory, {recursive: true, force: true})
+    }
+  })
 })
 
 describe('authorized invoice intake', () => {

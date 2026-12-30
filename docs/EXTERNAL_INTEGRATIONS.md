@@ -261,6 +261,16 @@ The deployment configures `ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN`,
 absolute CommonJS path exporting `resolveDocumentSession(cookie)`.
 It verifies the opaque browser session and returns a Gateway access
 token with the necessary register and own-read scope, or no session.
+The deployed invoice route also requires `resolveInvoiceCommunication`.
+The resolver must open the current session's enrolled custody and supply
+sealed request and verified response operations through the shared SDK.
+A deployment that supplies session resolution alone returns service unavailable.
+This is a server-enforced authorization and transport control. The route
+contract tests exercise server rejection of a session-only module. The
+Chromium and Gateway HTTPS integration verifies registered encrypted POSTs,
+including exact originals and rejection after the portal session is withdrawn.
+These tests provide local evidence for the invoice boundary of
+[OWASP ASVS 5.0 requirement 8.3.1](https://github.com/OWASP/ASVS/blob/v5.0.0/5.0/en/0x17-V8-Authorization.md).
 The browser chooses neither the account nor an upstream destination.
 Use HTTPS for the portal and Gateway in deployed environments. An
 explicit loopback test flag is permitted in development.
