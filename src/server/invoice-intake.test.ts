@@ -374,7 +374,7 @@ it('never falls back to direct Gateway GET when the registered invoice custody i
     resolveSession: async () => responseStatus(), resolveInvoiceCommunication})
   const {buildSha3_384EvidenceContentIdFromDigest} = await import('antifraud-data-utils-ts')
   const artifactId = buildSha3_384EvidenceContentIdFromDigest(createHash('sha3-384').update(bytes).digest())
-  for (const query of ['?verifyFor=' + artifactId, '', '?cursor=next-page']) {
+  for (const query of ['?verifyFor=' + artifactId, '?artifactId=' + artifactId, '', '?cursor=next-page']) {
     const response = await route(new Request(portal + '/api/documents/intake' + query, {
       headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'},
     }))

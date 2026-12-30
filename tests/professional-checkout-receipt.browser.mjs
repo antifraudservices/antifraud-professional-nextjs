@@ -2,7 +2,7 @@
 // 1. Open the real Professional Documents workspace as the synthetic buyer and list invoices from its Gateway index.
 // 2. Verify the signed PDF and XML and download their exact originals and the payment receipt. The registered profile uses version-pinned downloads for both originals.
 // 3. Open a separate browser context for a foreign tenant, verify its index excludes the invoice and deny a copied download URL.
-// 4. Under the registered upload profile, file the PDF and XML with the real form and check their exact index identifiers.
+// 4. Under the registered upload profile, file the PDF and XML and download the exact indexed originals.
 // 5. Withdraw the buyer's portal session and deny the index and existing download URL without changing the persisted receipt.
 // Authorization: the browser never receives a Gateway token or checkout receipt hash. The BFF resolves the request's current session.
 // Persistence: signed invoice proof and receipt data come from the configured Gateway and its protected store.
@@ -138,7 +138,9 @@ try {
     const response = await uploaded
     assert.equal(response.status(), 201)
     assert.deepEqual(await response.json(), {artifactId: expectedId, fileSize: file.byteLength})
-    await buyer.getByRole('listitem').filter({hasText: expectedId}).waitFor()
+    const row = buyer.getByRole('listitem').filter({hasText: expectedId})
+    const link = row.getByRole('link', {name: mediaType === 'application/pdf' ? 'Download PDF invoice' : 'Download XML invoice'})
+    assert.equal(await downloadOriginal(link, original), mediaType === 'application/pdf' ? 'invoice.pdf' : 'invoice.xml')
   }
   const fetchReceipt = (page, target) => page.evaluate(async path => {
     const response = await fetch(path, {cache: 'no-store'})
@@ -148,9 +150,17 @@ try {
   const buyerOriginals = [artifactId, ublArtifactId, ...manualUploads.map(upload => upload.artifactId)]
   assert.ok(foreignEntries.every(entry => !buyerOriginals.includes(entry.artifactId)))
   assert.deepEqual(await fetchReceipt(foreign, href), {status: 404, disposition: null})
+  for (const upload of manualUploads) {
+    assert.deepEqual(await fetchReceipt(foreign, '/api/documents/intake?artifactId=' + upload.artifactId),
+      {status: 404, disposition: null})
+  }
   await writeFile(revocation, '', {mode: 0o600})
   assert.deepEqual(await fetchReceipt(buyer, href), {status: 401, disposition: null})
   assert.deepEqual(await fetchReceipt(buyer, '/api/documents/intake'), {status: 401, disposition: null})
+  for (const upload of manualUploads) {
+    assert.deepEqual(await fetchReceipt(buyer, '/api/documents/intake?artifactId=' + upload.artifactId),
+      {status: 401, disposition: null})
+  }
   console.log('PROFESSIONAL_CHECKOUT_RECEIPT_BROWSER_OK')
 } finally {
   if (browser) await browser.close()

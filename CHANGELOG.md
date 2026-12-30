@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Download the exact indexed invoice original through registered encrypted Communications, including originals that have no issuer proof.
+
 - File manual invoice originals through the encrypted SDK whenever the portal uses registered session custody.
 
 - Load the saved invoice list and its next page through the registered SDK when server-side custody is configured.
