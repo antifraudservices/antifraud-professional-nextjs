@@ -1,4 +1,4 @@
-import {AntifraudGatewayClient, invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, readProofDownloadQuery, uploadInvoiceOriginal, serveRegisteredIndexedInvoiceRead, type RegisteredInvoiceCommunication} from 'antifraud-sdk-node-ts'
+import {AntifraudGatewayClient, invoiceArtifactReference as artifactReference, readInvoiceIndexEntry as indexEntry, readProofDownloadQuery, uploadInvoiceOriginal, serveRegisteredIndexedInvoiceLink, serveRegisteredIndexedInvoiceRead, serveRegisteredInvoiceGrant, type RegisteredInvoiceCommunication} from 'antifraud-sdk-node-ts'
 
 type DocumentConnection = Readonly<{reference: string; label: string}>
 type SettlementSelection = Readonly<{invoiceReference: string; invoiceVersion: string}>
@@ -70,13 +70,14 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
       (config.fetch ?? fetch)(url, {...init, redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(12_000)})
     const {gatewayAccessToken: accessToken} = session
     const url = new URL(request.url)
+    const resolver = config.resolveInvoiceCommunication
+    const refresh = () => config.resolveSession(cookie)
+    const custody = resolver ? {
+      gatewayEndpoint: endpoint.origin, session, refreshSession: refresh, fetch: upstream,
+      resolveInvoiceCommunication: () => resolver(cookie, accessToken), allowLoopbackTest: config.allowLoopbackTest === true,
+    } : undefined
     if (reading) {
-      const resolver = config.resolveInvoiceCommunication
-      const refresh = () => config.resolveSession(cookie)
-      const registered = resolver && ((query: URLSearchParams) => serveRegisteredIndexedInvoiceRead(query, {
-        gatewayEndpoint: endpoint.origin, session, refreshSession: refresh, fetch: upstream,
-        resolveInvoiceCommunication: () => resolver(cookie, accessToken), allowLoopbackTest: config.allowLoopbackTest === true,
-      }))
+      const registered = custody && ((query: URLSearchParams) => serveRegisteredIndexedInvoiceRead(query, custody))
       if (registered && ['verifyFor', 'verifiedOriginalFor', 'checkoutReceiptFor'].some(name => url.searchParams.has(name))) {
         return registered(url.searchParams)
       }
@@ -94,14 +95,15 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
       if (url.searchParams.has('verifyFor')) return readInvoiceProof(url, endpoint, accessToken, upstream, openCheckout, refresh)
       if (url.searchParams.has('checkoutReceiptFor')) return downloadCheckoutReceipt(url, endpoint, accessToken, upstream, openCheckout, refresh)
       if (url.searchParams.has('settlementFor')) return readInvoiceSettlement(url, session, readProof, refresh)
-      if (url.searchParams.has('shareFor')) return readInvoiceSharing(url, session, endpoint, upstream)
+      if (url.searchParams.has('shareFor')) return readInvoiceSharing(url, session, endpoint, upstream, custody)
+      if (registered) return registered(url.searchParams)
       return readInvoiceIndex(url, endpoint, accessToken, upstream)
     }
 
     const mediaType = request.headers.get('content-type') ?? ''
     if (mediaType === 'application/json') {
       if (url.search) return reply({error: 'Invalid provider invoice reference.'}, 400)
-      return submitInvoiceIntent(request, session, endpoint, upstream)
+      return submitInvoiceIntent(request, session, endpoint, upstream, custody)
     }
     const format = media.get(mediaType)
     if (!format) return reply({error: 'Choose a PDF or XML invoice.'}, 415)
@@ -114,7 +116,11 @@ export function createInvoiceIntakeRoute(config: InvoiceIntakeConfiguration) {
 
     const result = await uploadInvoiceOriginal({bytes, mediaType, extension: format.extension}, {
       baseUrl: endpoint.origin, bearerCredential: async () => accessToken, fetch: upstream,
-    })
+      allowLocalTestEndpoint: config.allowLoopbackTest === true,
+    }, custody ? {
+      resolveInvoiceCommunication: custody.resolveInvoiceCommunication,
+      isCurrent: async () => (await refresh())?.gatewayAccessToken === accessToken,
+    } : undefined)
     return reply(result.body, result.status)
   }
 }
@@ -130,7 +136,9 @@ function eligibleConnections(choices: readonly DocumentConnection[] | undefined)
   return [...providers.values()]
 }
 
-async function submitInvoiceIntent(request: Request, session: DocumentSession, endpoint: URL, upstream: typeof fetch): Promise<Response> {
+async function submitInvoiceIntent(request: Request, session: DocumentSession, endpoint: URL, upstream: typeof fetch,
+  custody?: Parameters<typeof serveRegisteredIndexedInvoiceLink>[1],
+): Promise<Response> {
   const maxLinkRequestBytes = 2048
   if (Number(request.headers.get('content-length')) > maxLinkRequestBytes) return reply({error: 'Invalid provider invoice reference.'}, 400)
   const bytes = await readBoundedBody(request, maxLinkRequestBytes)
@@ -141,7 +149,7 @@ async function submitInvoiceIntent(request: Request, session: DocumentSession, e
     return reply({error: 'Invalid provider invoice reference.'}, 400)
   }
   if (body && typeof body === 'object' && !Array.isArray(body) && 'action' in body) {
-    return changeInvoiceSharing(body as Record<string, unknown>, session, endpoint, upstream)
+    return changeInvoiceSharing(body as Record<string, unknown>, session, endpoint, upstream, custody)
   }
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2
     || !('providerReference' in body) || !('documentReference' in body)
@@ -153,6 +161,7 @@ async function submitInvoiceIntent(request: Request, session: DocumentSession, e
   if (!eligibleConnections(session.documentProviders).some(provider => provider.reference === providerReference)) {
     return reply({error: 'This provider connection is unavailable.'}, 403)
   }
+  if (custody) return serveRegisteredIndexedInvoiceLink({providerReference, documentReference}, custody)
   try {
     const response = await upstream(new URL(invoiceAPI, endpoint), {
       method: 'POST',
@@ -182,6 +191,7 @@ function parseDisclosure(value: unknown, expected: string) {
 
 async function changeInvoiceSharing(
   body: Record<string, unknown>, session: DocumentSession, endpoint: URL, upstream: typeof fetch,
+  custody?: Parameters<typeof serveRegisteredInvoiceGrant>[1],
 ): Promise<Response> {
   const {action, artifactId} = body
   if (typeof artifactId !== 'string' || !artifactReference.test(artifactId)) return reply({error: 'Invalid invoice sharing request.'}, 400)
@@ -197,10 +207,13 @@ async function changeInvoiceSharing(
       if (!eligibleConnections(session.documentRecipients).some(recipient => recipient.reference === recipientReference)) {
         return reply({error: 'This accounting connection is unavailable.'}, 403)
       }
-      const response = await upstream(new URL(path, endpoint), {
-        method: 'POST', headers: {...headers, 'content-type': 'application/json'},
-        body: JSON.stringify({recipientReference, expiresAt: Date.now() + durationHours * 3_600_000}),
-      })
+      const expiresAt = Date.now() + durationHours * 3_600_000
+      const response = custody
+        ? await serveRegisteredInvoiceGrant({action, artifactId, recipientReference, expiresAt}, custody)
+        : await upstream(new URL(path, endpoint), {
+          method: 'POST', headers: {...headers, 'content-type': 'application/json'},
+          body: JSON.stringify({recipientReference, expiresAt}),
+        })
       if (response.status !== 201) return unavailableSharing(response)
       const disclosure = parseDisclosure(await response.json(), artifactId)
       if (!disclosure) throw new Error('Invalid invoice disclosure receipt.')
@@ -208,7 +221,9 @@ async function changeInvoiceSharing(
     }
     if (action === 'revoke' && Object.keys(body).length === 3 && typeof body.disclosureId === 'string'
       && disclosureReference.test(body.disclosureId)) {
-      const response = await upstream(new URL(path + '/' + body.disclosureId, endpoint), {method: 'DELETE', headers})
+      const response = custody
+        ? await serveRegisteredInvoiceGrant({action, artifactId, disclosureId: body.disclosureId}, custody)
+        : await upstream(new URL(path + '/' + body.disclosureId, endpoint), {method: 'DELETE', headers})
       if (response.status !== 204) return unavailableSharing(response)
       return new Response(null, {status: 204, headers: {'cache-control': 'no-store'}})
     }
@@ -218,7 +233,10 @@ async function changeInvoiceSharing(
   }
 }
 
-async function readInvoiceSharing(url: URL, session: DocumentSession, endpoint: URL, upstream: typeof fetch): Promise<Response> {
+async function readInvoiceSharing(
+  url: URL, session: DocumentSession, endpoint: URL, upstream: typeof fetch,
+  custody?: Parameters<typeof serveRegisteredInvoiceGrant>[1],
+): Promise<Response> {
   const artifactId = url.searchParams.get('shareFor')
   const cursor = url.searchParams.get('cursor')
   if (!artifactId || !artifactReference.test(artifactId)
@@ -228,7 +246,9 @@ async function readInvoiceSharing(url: URL, session: DocumentSession, endpoint: 
   const target = new URL(`${invoiceAPI}/${artifactId}/disclosures`, endpoint)
   if (cursor) target.searchParams.set('cursor', cursor)
   try {
-    const response = await upstream(target, {headers: {authorization: `Bearer ${session.gatewayAccessToken}`}})
+    const response = custody
+      ? await serveRegisteredInvoiceGrant({action: 'list', artifactId, ...(cursor ? {cursor} : {})}, custody)
+      : await upstream(target, {headers: {authorization: `Bearer ${session.gatewayAccessToken}`}})
     if (response.status !== 200) return unavailableSharing(response)
     const body = await response.json() as {entries?: unknown[]; nextCursor?: unknown}
     if (!Array.isArray(body?.entries) || body.entries.length > 25) throw new Error('Invalid invoice sharing list.')

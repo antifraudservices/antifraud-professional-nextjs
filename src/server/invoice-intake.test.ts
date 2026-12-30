@@ -1,5 +1,5 @@
 // Flow contract: An offline download streams only the exact package authorized by the Gateway. The same-origin browser submits only PDF or XML bytes. The server resolves the current session, invokes the released SDK with its scoped credential, and confirms exact authorized readback before reporting success. Printable annex downloads preserve the supported paper choice and reject invalid combinations. Checkout receipts bind the selected signed invoice version and must survive a portal session recheck.
-// A configured registered invoice read fails closed when session custody is unavailable.
+// Registered proof reads, index reads, manual uploads and invoice sharing fail closed when session custody is unavailable.
 // @vitest-environment node
 import {createHash} from 'node:crypto'
 import {describe, expect, it, vi} from 'vitest'
@@ -374,10 +374,55 @@ it('never falls back to direct Gateway GET when the registered invoice custody i
     resolveSession: async () => responseStatus(), resolveInvoiceCommunication})
   const {buildSha3_384EvidenceContentIdFromDigest} = await import('antifraud-data-utils-ts')
   const artifactId = buildSha3_384EvidenceContentIdFromDigest(createHash('sha3-384').update(bytes).digest())
-  const response = await route(new Request(portal + '/api/documents/intake?verifyFor=' + artifactId, {
-    headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'},
-  }))
-  expect(response.status).toBe(404)
+  for (const query of ['?verifyFor=' + artifactId, '?artifactId=' + artifactId, '', '?cursor=next-page']) {
+    const response = await route(new Request(portal + '/api/documents/intake' + query, {
+      headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'},
+    }))
+    expect(response.status).toBe(404)
+  }
   expect(resolveInvoiceCommunication).toHaveBeenCalledWith('session=opaque', session)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+
+it('withholds a registered manual upload when the current session has no custody', async () => {
+  const resolveInvoiceCommunication = vi.fn(async () => undefined)
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch,
+    resolveSession: async () => responseStatus(), resolveInvoiceCommunication})
+  const result = await route(upload())
+  expect(result.status).toBe(404)
+  expect(resolveInvoiceCommunication).toHaveBeenCalledWith('session=opaque', session)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+
+it('never submits a provider invoice reference without the configured registered custody', async () => {
+  const provider = {reference: 'provider:authorized', label: 'Provider'}
+  const resolveInvoiceCommunication = vi.fn(async () => undefined)
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch,
+    resolveSession: async () => ({...responseStatus(), documentProviders: [provider]}), resolveInvoiceCommunication})
+  const linked = await route(upload({'content-type': 'application/json'},
+    JSON.stringify({providerReference: provider.reference, documentReference: 'invoice:42'})))
+  expect(linked.status).toBe(404)
+  expect(resolveInvoiceCommunication).toHaveBeenCalledWith('session=opaque', session)
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+it('keeps invoice sharing off direct Gateway routes when registered custody is unavailable', async () => {
+  const artifactId = 'zKYrhPPujAvZQUuttP6nRTMWZEfcWhgPSbZ1cw5K9t1SyDskzcM4B5qB9t1SyDskzcM4B'
+  const connection = {reference: 'connection:accounting', label: 'Accountant'}
+  const disclosureId = '34ac0c01-c3f2-40a5-a221-c4190b581cd2'
+  const resolveInvoiceCommunication = vi.fn(async () => undefined)
+  const fetch = vi.fn<typeof globalThis.fetch>()
+  const route = createInvoiceIntakeRoute({portalOrigin: portal, gatewayEndpoint: gateway, fetch,
+    resolveSession: async () => ({...responseStatus(), documentRecipients: [connection]}), resolveInvoiceCommunication})
+  const post = (command: object) => route(upload({'content-type': 'application/json'}, JSON.stringify(command)))
+  expect((await post({action: 'share', artifactId, recipientReference: connection.reference, durationHours: 1})).status).toBe(404)
+  expect((await route(new Request(portal + '/api/documents/intake?shareFor=' + artifactId,
+    {headers: {'sec-fetch-site': 'same-origin', cookie: 'session=opaque'}}))).status).toBe(404)
+  expect((await post({action: 'revoke', artifactId, disclosureId})).status).toBe(404)
+  expect(resolveInvoiceCommunication).toHaveBeenCalledTimes(3)
   expect(fetch).not.toHaveBeenCalled()
 })
