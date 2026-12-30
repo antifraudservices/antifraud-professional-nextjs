@@ -4,6 +4,9 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Pin the published Antifraud Node SDK 0.14.0 after local browser verification
+  of original invoice and receipt downloads, document intake and access revocation.
+
 - Require registered encrypted Communication custody before enabling the hosted invoice intake and download routes.
 
 - Document the live QuickBooks Sandbox PDF readback and the explicit private-copy workflow for PDFs that QuickBooks renders differently on a later request.
