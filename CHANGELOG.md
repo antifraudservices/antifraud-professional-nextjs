@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Document the live QuickBooks Sandbox PDF readback and the explicit private-copy workflow for PDFs that QuickBooks renders differently on a later request.
+
 - Pin published Antifraud Node SDK 0.13.0 after local browser and ERPNext verification of the printable annex and offline package.
 
 - Download the exact companion verification package through the registered encrypted SDK.

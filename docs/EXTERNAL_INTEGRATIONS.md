@@ -87,11 +87,19 @@ and token exchange. An authenticated call to the Sandbox
 returned HTTP 200 and a QuickBooks company record. In a separate read,
 the locally stored refresh token obtained a fresh access token. The
 [Sandbox invoice API](https://developer.intuit.com/app/developer/qbo/docs/api/accounting/ecommerce/invoice)
-returned an existing invoice and its PDF. The probe checked the PDF media
-type and file header. The source read does not demonstrate filing those
-bytes in Antifraud. Mapping the Sandbox catalog and posting an approved
-supplier bill also require separate proof. Use development credentials
-and keep the Canadian company's production connection separate.
+returned an existing invoice and its PDF. In the live local Gateway test,
+two reads of the same invoice returned different PDF bytes. The governed
+link withheld the changed file. An explicit upload preserved the first
+PDF in the encrypted Antifraud invoice index. Authorized readback recovered
+it across independent test storage clients. Withdrawing the provider
+admission stopped future QuickBooks requests. The uploaded copy remained
+subject to the organization's invoice permissions.
+
+This was a local Gateway integration check with the official Intuit
+Sandbox. The deployed Professional portal still needs its own authorized
+connection test. Mapping a Canadian Sandbox catalog and posting an approved
+supplier bill are separate checks. Keep the Canadian company's production
+connection separate. [Gateway acceptance](https://github.com/antifraudservices/antifraud-gw-node-ts/blob/5d5a7b2/docs/DOCUMENT_PRODUCT_ACCEPTANCE.md#quickbooks-online-invoice-pdf-source)
 
 An authenticated Sandbox catalog check returned HTTP 200 for preferences,
 vendors, payable accounts and items. This company uses USD as its home
