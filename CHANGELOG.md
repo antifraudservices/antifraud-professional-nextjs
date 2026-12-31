@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Document promotion of the locally verified container by digest without rebuilding.
+
 - Close the current document session on sign-out or account replacement and clear the document panels after confirmed revocation.
 
 - Start a private document session with Google sign-in using the configured Firebase web app.
