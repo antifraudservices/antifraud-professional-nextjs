@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "antifraud-portal-components-react": "0.6.0",
-    "antifraud-sdk-node-ts": "0.16.0",
+    "antifraud-sdk-node-ts": "0.16.1",
     "firebase": "13.5.1",
     "next": "16.5.3",
     "react": "19.2.8",
