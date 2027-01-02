@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Retain the reviewed document authority in packaged App Hosting output and resolve its server-only entry point at startup.
+
 - Document promotion of the locally verified container by digest without rebuilding.
 
 - Close the current document session on sign-out or account replacement and clear the document panels after confirmed revocation.

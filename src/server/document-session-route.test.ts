@@ -3,6 +3,7 @@ import {mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {afterEach, expect, test, vi} from 'vitest'
+import {register} from '../instrumentation'
 import {POST} from '../app/api/documents/session/route'
 import {POST as end} from '../app/api/documents/session/end/route'
 
@@ -48,6 +49,37 @@ test('uses the configured authority without enabling another origin', async () =
     expect(endResponse.status).toBe(204)
     expect(endResponse.headers.get('set-cookie')).toContain('Max-Age=0')
   } finally {
+    await rm(directory, {recursive:true,force:true})
+  }
+})
+
+test('loads the private packaged module only for an explicitly configured Node runtime', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'antifraud-packaged-authority-'))
+  const cwd = vi.spyOn(process, 'cwd').mockReturnValue(directory)
+  try {
+    const call = () => POST(new Request(origin + '/api/documents/session', {
+      method: 'POST', headers: {origin, host: 'portal.example.invalid', authorization: 'Bearer approved'},
+    }))
+    vi.stubEnv('ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN', origin)
+    vi.stubEnv('ANTIFRAUD_DOCUMENT_SESSION_MODULE', 'packaged')
+    vi.stubEnv('NEXT_RUNTIME', 'edge')
+    await register()
+    expect(process.env.ANTIFRAUD_DOCUMENT_SESSION_MODULE).toBe('packaged')
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs')
+    await register()
+    const entry = join(directory, 'private-document-authority.cjs')
+    expect(process.env.ANTIFRAUD_DOCUMENT_SESSION_MODULE).toBe(entry)
+    const missing = await call()
+    expect(missing.status).toBe(503)
+    expect(missing.headers.has('set-cookie')).toBe(false)
+    await writeFile(entry, "exports.exchangeDocumentPortalSession = async () => new Response(null, {status:204})")
+    expect((await call()).status).toBe(204)
+
+    vi.stubEnv('ANTIFRAUD_DOCUMENT_SESSION_MODULE', join(directory, 'mounted.cjs'))
+    await register()
+    expect(process.env.ANTIFRAUD_DOCUMENT_SESSION_MODULE).toBe(join(directory, 'mounted.cjs'))
+  } finally {
+    cwd.mockRestore()
     await rm(directory, {recursive:true,force:true})
   }
 })

@@ -14,6 +14,16 @@ organization, group, learner, evidence, wallet, issuer or signing authority.
 
 ## Required setup and proof
 
+For a source deployment with a reviewed private authority, use the
+Antifraud operations staging procedure. The isolated upload includes
+`private-document-authority.cjs` and sets
+`ANTIFRAUD_DOCUMENT_SESSION_MODULE=packaged` at runtime. Next retains the
+module in the document routes' server output and resolves its absolute
+path when the Node server starts. The bundle is the approved code for
+this portal. Provide session keys and other credentials through the
+deployment's runtime secret sources. The current local authority tests can
+continue to provide an absolute module path.
+
 Open Documents and choose "Sign in with Google". The portal keeps Firebase
 credentials in browser memory during sign-in, exchanges the ID token by POST
 for the server's host-only cookie, and clears the browser Firebase session.
