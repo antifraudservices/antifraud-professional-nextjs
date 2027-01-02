@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Require registered Communication custody before a session can review, sign or download agreements through the portal.
+
 - Use the shared registered Communication handler for education booklet listing and downloads.
 
 - Pin the verified registry release of Antifraud Node SDK 0.16.0.

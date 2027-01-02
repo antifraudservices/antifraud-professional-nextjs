@@ -1,4 +1,5 @@
 // Flow contract: the portal accepts a same-origin POST and delegates its Firebase exchange only to the installed authority. A missing authority, a foreign origin or a runtime failure never returns a session cookie.
+// Agreement operations require registered session custody. A signed-in holder without that custody cannot call the Gateway.
 import {mkdtemp, rm, writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -6,9 +7,31 @@ import {afterEach, expect, test, vi} from 'vitest'
 import {register} from '../instrumentation'
 import {POST} from '../app/api/documents/session/route'
 import {POST as end} from '../app/api/documents/session/end/route'
+import {GET as agreement} from '../app/api/documents/agreements/route'
 
 const origin = 'https://portal.example.invalid'
 afterEach(() => vi.unstubAllEnvs())
+
+test('withholds agreement access when the configured session has no registered custody', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'antifraud-agreement-session-'))
+  const request = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, {status: 404}))
+  try {
+    const modulePath = join(directory, 'authority.cjs')
+    await writeFile(modulePath, "exports.resolveDocumentSession = async () => ({gatewayAccessToken: 'scoped'})")
+    vi.stubEnv('ANTIFRAUD_DOCUMENT_PORTAL_ORIGIN', origin)
+    vi.stubEnv('ANTIFRAUD_DOCUMENT_GATEWAY_ORIGIN', 'https://gateway.example.invalid')
+    vi.stubEnv('ANTIFRAUD_DOCUMENT_SESSION_MODULE', modulePath)
+    const response = await agreement(new Request(origin + '/api/documents/agreements?inbox=1', {
+      headers: {'sec-fetch-site': 'same-origin', cookie: 'session=holder'},
+    }))
+    expect(response.status).toBe(401)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(request).not.toHaveBeenCalled()
+  } finally {
+    request.mockRestore()
+    await rm(directory, {recursive: true, force: true})
+  }
+})
 
 test('uses the configured authority without enabling another origin', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'antifraud-session-route-'))
