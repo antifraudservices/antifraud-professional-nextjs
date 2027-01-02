@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Apply the Connect Health browser restrictions to pages and document routes while retaining sign-in popup support.
+
 - Pin the verified Antifraud Node SDK 0.16.1 for registered encrypted invoice and document access.
 
 - Require registered Communication custody before a session can review, sign or download agreements through the portal.
