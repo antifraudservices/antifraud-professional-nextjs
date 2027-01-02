@@ -18,7 +18,11 @@ async function agreementApproval(request: Request): Promise<Response> {
     }
     if (typeof source?.resolveDocumentSession !== 'function') return unavailable()
     return await createAgreementApprovalRoute({
-      portalOrigin, gatewayEndpoint, resolveSession: source.resolveDocumentSession,
+      portalOrigin, gatewayEndpoint,
+      async resolveSession(cookie) {
+        const session = await source.resolveDocumentSession?.(cookie)
+        return session?.agreementCommunication ? session : undefined
+      },
       allowLoopbackTest: process.env.NODE_ENV !== 'production' && process.env.ANTIFRAUD_DOCUMENT_LOOPBACK_TEST === 'true',
     })(request)
   } catch {
