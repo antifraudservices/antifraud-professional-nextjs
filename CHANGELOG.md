@@ -4,6 +4,8 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Pin the verified registry release of Antifraud Node SDK 0.16.0.
+
 - Retain the reviewed document authority in packaged App Hosting output and resolve its server-only entry point at startup.
 
 - Document promotion of the locally verified container by digest without rebuilding.
